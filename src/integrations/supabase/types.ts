@@ -24,6 +24,7 @@ export type Database = {
           sender_name: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -58,6 +59,7 @@ export type Database = {
           key: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           enabled?: boolean
           key: string
@@ -94,6 +96,7 @@ export type Database = {
           unit_price: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           agent_full_name?: string | null
           agent_id: string
@@ -171,6 +174,7 @@ export type Database = {
           status: Database["public"]["Enums"]["card_status"]
           username: string
         }
+        ComputedFields: never
         Insert: {
           assigned_at?: string | null
           assigned_to?: string | null
@@ -225,6 +229,7 @@ export type Database = {
           note: string | null
           payment_kind: string | null
         }
+        ComputedFields: never
         Insert: {
           agent_id: string
           amount: number
@@ -266,6 +271,7 @@ export type Database = {
           updated_at: string
           whatsapp: string
         }
+        ComputedFields: never
         Insert: {
           agent_id: string
           created_at?: string
@@ -305,6 +311,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -337,6 +344,7 @@ export type Database = {
           requested_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           agent_full_name?: string | null
           agent_id: string
@@ -381,6 +389,7 @@ export type Database = {
           locked_until: string | null
           phone_key: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           first_attempt_at?: string
@@ -408,6 +417,7 @@ export type Database = {
           metadata: Json | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_username?: string | null
@@ -446,6 +456,7 @@ export type Database = {
           use_https: boolean
           username: string
         }
+        ComputedFields: never
         Insert: {
           allow_agent_provision?: boolean
           created_at?: string
@@ -502,6 +513,7 @@ export type Database = {
           secondary_color: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cover_url?: string | null
           created_at?: string
@@ -553,6 +565,7 @@ export type Database = {
           updated_at: string
           validity: string | null
         }
+        ComputedFields: never
         Insert: {
           allowed_time?: string | null
           color?: string | null
@@ -609,6 +622,7 @@ export type Database = {
           resolved_by: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -640,6 +654,7 @@ export type Database = {
           updated_at: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           full_name?: string | null
@@ -680,6 +695,7 @@ export type Database = {
           recorded_by_username: string | null
           request_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -727,6 +743,7 @@ export type Database = {
           sold_at: string
           transaction_no: string
         }
+        ComputedFields: never
         Insert: {
           agent_full_name?: string | null
           agent_id?: string | null
@@ -819,6 +836,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -898,6 +916,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -942,7 +961,7 @@ export type Database = {
         }[]
       }
       admin_cabin_agents: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           full_name: string
           id: string
@@ -1011,7 +1030,7 @@ export type Database = {
       }
       admin_network: { Args: { _uid: string }; Returns: string }
       admin_reset_balance: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           cleared: number
           payments_deleted: number
@@ -1051,7 +1070,7 @@ export type Database = {
           customer_paid: number
         }[]
       }
-      admin_stats: { Args: never; Returns: Json }
+      admin_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_transfer_customer: {
         Args: { _customer_id: string; _to_agent: string }
         Returns: {
@@ -1116,9 +1135,9 @@ export type Database = {
           username: string
         }[]
       }
-      admin_wipe_database: { Args: never; Returns: Json }
+      admin_wipe_database: { Args: Record<PropertyKey, never>; Returns: Json }
       agent_cabin: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           available: number
           color: string
@@ -1135,7 +1154,7 @@ export type Database = {
         }[]
       }
       agent_hotspot_router: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           host: string
           id: string
@@ -1189,7 +1208,7 @@ export type Database = {
         }[]
       }
       create_my_network: { Args: { _name: string }; Returns: string }
-      dashboard_breakdown: { Args: never; Returns: Json }
+      dashboard_breakdown: { Args: Record<PropertyKey, never>; Returns: Json }
       delete_customer: {
         Args: { _customer_id: string; _delete_cards?: boolean }
         Returns: undefined
@@ -1211,7 +1230,7 @@ export type Database = {
       is_active_user: { Args: { _user_id: string }; Returns: boolean }
       is_superadmin: { Args: { _uid: string }; Returns: boolean }
       list_active_networks: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           id: string
           name: string
@@ -1223,7 +1242,7 @@ export type Database = {
         Returns: number
       }
       my_orders: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           approved_at: string
           card_password: string
@@ -1239,7 +1258,7 @@ export type Database = {
           status: string
         }[]
       }
-      my_owned_network_id: { Args: never; Returns: string }
+      my_owned_network_id: { Args: Record<PropertyKey, never>; Returns: string }
       network_admin_push_tokens: {
         Args: { _network_id: string }
         Returns: {
@@ -1253,7 +1272,7 @@ export type Database = {
         }[]
       }
       network_customers: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           agent_id: string
           agent_username: string
@@ -1267,7 +1286,7 @@ export type Database = {
           whatsapp: string
         }[]
       }
-      next_invoice_number: { Args: never; Returns: number }
+      next_invoice_number: { Args: Record<PropertyKey, never>; Returns: number }
       norm_customer_name: { Args: { _n: string }; Returns: string }
       norm_customer_phone: { Args: { _p: string }; Returns: string }
       package_counts: {
@@ -1351,8 +1370,11 @@ export type Database = {
         Args: { _rows: Json; _table: string }
         Returns: number
       }
-      restore_profile_index: { Args: never; Returns: Json }
-      restore_wipe_my_network: { Args: never; Returns: Json }
+      restore_profile_index: { Args: Record<PropertyKey, never>; Returns: Json }
+      restore_wipe_my_network: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       sell_card: {
         Args: { _package_id: string }
         Returns: {
@@ -1408,7 +1430,7 @@ export type Database = {
         Returns: undefined
       }
       superadmin_agents: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           full_name: string
@@ -1476,7 +1498,7 @@ export type Database = {
         Returns: number
       }
       superadmin_networks: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           agents_count: number
           assigned_count: number
@@ -1499,7 +1521,7 @@ export type Database = {
         }[]
       }
       superadmin_packages: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           assigned: number
           available: number
@@ -1519,7 +1541,7 @@ export type Database = {
         Returns: undefined
       }
       superadmin_reset_requests: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           id: string
@@ -1545,7 +1567,7 @@ export type Database = {
         Args: { _active: boolean; _network_id: string }
         Returns: undefined
       }
-      superadmin_stats: { Args: never; Returns: Json }
+      superadmin_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       superadmin_update_network: {
         Args: { _currency?: string; _name?: string; _network_id: string }
         Returns: undefined
@@ -1580,7 +1602,7 @@ export type Database = {
         Returns: string
       }
       user_store: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           admin_phone: string
           available: number
