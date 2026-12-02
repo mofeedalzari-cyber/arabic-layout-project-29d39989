@@ -1,0 +1,101 @@
+# كرتي (Karti)
+
+تطبيق إدارة شبكات الإنترنت والمناديب والمبيعات والزبائن، مبني بـ TanStack Start وReact وVite مع دعم تطبيق الأندرويد عبر Capacitor.
+
+## المتطلبات
+
+- **Node.js 20+** أو **Bun 1.1+**
+- مدير حزم `bun` (مستحسن) أو `npm`
+
+## خطوات التشغيل بعد فك ضغط ملف ZIP
+
+### 1. فك الضغط والدخول إلى مجلد المشروع
+
+```bash
+unzip karti-project.zip -d karti
+cd karti
+```
+
+### 2. تثبيت الاعتماديات
+
+باستخدام Bun:
+
+```bash
+bun install
+```
+
+أو باستخدام npm:
+
+```bash
+npm install
+```
+
+### 3. إعداد ملف البيئة (`.env`)
+
+انسخ ملف القالب `.env.example` إلى `.env`:
+
+```bash
+cp .env.example .env
+```
+
+ثم عدّل القيم داخل `.env` ببيانات بيئتك الخاصة:
+
+| المتغير | الاستخدام |
+| --- | --- |
+| `VITE_SUPABASE_URL` | رابط مشروع قاعدة البيانات (متاح للواجهة) |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | المفتاح العام (anon/publishable) للواجهة |
+| `VITE_SUPABASE_PROJECT_ID` | معرّف المشروع |
+| `SUPABASE_URL` | نفس رابط قاعدة البيانات للاستخدام الخادمي |
+| `SUPABASE_PUBLISHABLE_KEY` | نفس المفتاح العام للاستخدام الخادمي |
+| `VITE_APP_URL` | الرابط العام للتطبيق (مثال: `http://localhost:3000` محليًا أو رابطك في الإنتاج) |
+| `VITE_SITE_URL` | الرابط العلني للموقع والروابط المشاركة |
+| `VITE_SENTRY_DSN` | (اختياري) رابط Sentry لتتبع الأخطاء |
+
+#### متغيرات خادمية سرية (للاستضافة الذاتية فقط — لا تضعها في المتصفح ولا ترفعها إلى Git)
+
+| المتغير | الاستخدام |
+| --- | --- |
+| `SUPABASE_SERVICE_ROLE_KEY` | مطلوب للوظائف الإدارية الخادمية (مثل الاستعادة وحذف الرموز المنتهية) |
+| `FIREBASE_SERVICE_ACCOUNT` | محتوى JSON الكامل لحساب خدمة Firebase المطابق لمشروع الأندرويد لإرسال إشعارات Push |
+
+> **مهم:** يجب أن يكون ملف `.env` غير مرفوع إلى أي مستودع عام (مضاف بالفعل في `.gitignore`).
+
+### 4. تشغيل المشروع محليًا (التطوير)
+
+```bash
+bun run dev
+# أو
+npm run dev
+```
+
+سيعمل الخادم المحلي ويطبع الرابط في الطرفية (غالبًا `http://localhost:3000`).
+
+### 5. بناء المشروع للإنتاج
+
+```bash
+bun run build
+# أو
+npm run build
+```
+
+الإعداد الافتراضي في `vite.config.ts` يبني نسخة خادم Node في `.output/server/index.mjs` مع الملفات الثابتة في `.output/public`.
+
+لتشغيل نسخة الإنتاج محليًا بعد البناء:
+
+```bash
+bun run start
+# أو
+npm run start
+```
+
+أو لمعاينة البناء عبر Vite:
+
+```bash
+bun run preview
+```
+
+## أدلة النشر وبناء التطبيق
+
+- **النشر الذاتي على Cloudflare Workers:** راجع [`DEPLOY_CLOUDFLARE.md`](./DEPLOY_CLOUDFLARE.md)
+- **النشر على Render:** راجع [`DEPLOY_RENDER.md`](./DEPLOY_RENDER.md)
+- **بناء تطبيق الأندرويد (APK):** راجع [`BUILD_APK.md`](./BUILD_APK.md)
