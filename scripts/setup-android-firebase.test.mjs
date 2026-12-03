@@ -40,6 +40,10 @@ test("selects the matching nested Android client, not the first client", (t) => 
   const manifest = readFileSync(join(root, "android/app/src/main/AndroidManifest.xml"), "utf8");
   assert.match(manifest, /POST_NOTIFICATIONS/);
   assert.match(manifest, /karti_requests/);
+  const rootGradle = readFileSync(join(root, "android/build.gradle"), "utf8");
+  assert.equal(rootGradle.split("com.google.gms:google-services:").length - 1, 1);
+  const appGradle = readFileSync(join(root, "android/app/build.gradle"), "utf8");
+  assert.ok(!appGradle.includes("com.google.firebase:firebase-messaging:"));
 });
 test("rejects a different package before copying the file", (t) => {
   const { result, target } = fixture(t, [client("com.example.other")]);
