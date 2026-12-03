@@ -1,3 +1,6 @@
+// Load the checked-in public configuration while preserving CI environment overrides.
+import "dotenv/config";
+
 // Prevent deployment of a frontend compiled without the production backend configuration.
 const required = ["VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY"];
 const missing = required.filter((name) => !process.env[name]?.trim());
@@ -21,8 +24,10 @@ if (key.startsWith("eyJ")) {
   try {
     const claims = JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString());
     if (claims.role !== "anon") throw new Error();
+    const host = new URL(process.env.VITE_SUPABASE_URL).hostname;
+    if (host.endsWith(".supabase.co") && claims.ref && host !== `${claims.ref}.supabase.co`) throw new Error();
   } catch {
-    console.error("Supabase JWT key must have the anon role.");
+    console.error("Supabase JWT key must have the anon role and match the configured project.");
     process.exit(1);
   }
 } else if (!key.startsWith("sb_publishable_")) {
