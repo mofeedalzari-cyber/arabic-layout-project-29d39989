@@ -21,13 +21,24 @@ export function AnnounceAgentsCard() {
 
   const send = useMutation({
     mutationFn: async () => {
-      if (!networkId) throw new Error("لا توجد شبكة مرتبطة بحسابك");
+      let targetNetworkId = networkId;
+      if (!targetNetworkId && user?.id) {
+        const { data: ownedNet } = await supabase
+          .from("networks")
+          .select("id")
+          .eq("owner_id", user.id)
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        targetNetworkId = ownedNet?.id ?? null;
+      }
+      if (!targetNetworkId) throw new Error("لا توجد شبكة مرتبطة بحسابك");
       const t = title.trim();
       const b = body.trim();
       if (!t || !b) throw new Error("أدخل عنوان ونص الرسالة");
 
       const { error } = await supabase.from("announcements").insert({
-        network_id: networkId,
+        network_id: targetNetworkId,
         sender_id: user?.id ?? null,
         sender_name: profile?.full_name ?? profile?.username ?? null,
         title: t,
@@ -35,7 +46,9 @@ export function AnnounceAgentsCard() {
       });
       if (error) throw error;
 
-      return reportPushDelivery(notifyNetworkAgents({ data: { networkId, title: t, body: b } }));
+      return reportPushDelivery(
+        notifyNetworkAgents({ data: { networkId: targetNetworkId, title: t, body: b } }),
+      );
     },
     onSuccess: (accepted) => {
       toast.success(accepted ? "تم حفظ التنبيه وقبلت خدمة الإشعارات إرساله" : "تم حفظ التنبيه داخل التطبيق فقط");

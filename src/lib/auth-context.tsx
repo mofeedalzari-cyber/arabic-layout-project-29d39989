@@ -104,8 +104,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : has("user")
             ? "user"
             : null;
+    let resolvedNetworkId = (prof as Profile).network_id ?? null;
+    if (!resolvedNetworkId && r === "admin") {
+      const { data: ownedNet } = await supabase
+        .from("networks")
+        .select("id")
+        .eq("owner_id", uid)
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      if (ownedNet?.id) resolvedNetworkId = ownedNet.id;
+    }
     return {
-      profile: prof as Profile,
+      profile: { ...(prof as Profile), network_id: resolvedNetworkId },
       role: (r as Role | null) ?? null,
       isSuperadmin: has("superadmin"),
     };

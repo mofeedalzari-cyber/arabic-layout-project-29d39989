@@ -47,7 +47,7 @@ const netSchema = z.object({
 type NetForm = z.infer<typeof netSchema>;
 
 function NetworksPage() {
-  const { role, isSuperadmin } = useAuth();
+  const { role, isSuperadmin, refresh } = useAuth();
   const isAdmin = role === "admin";
   const canCreate = isAdmin || isSuperadmin;
   const qc = useQueryClient();
@@ -131,6 +131,7 @@ function NetworksPage() {
       qc.invalidateQueries({ queryKey: ["networks"] });
       qc.invalidateQueries({ queryKey: ["network-counts"] });
       qc.invalidateQueries({ queryKey: ["sa-networks"] });
+      if (!editing) void refresh();
       setOpen(false);
       setEditing(null);
     },
