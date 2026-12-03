@@ -84,15 +84,28 @@ function loadFirebaseConfig() {
   }
 
   const projectId = config?.project_info?.project_id;
-  const client = (config?.client ?? []).find((c) => c?.android_client_info?.package_name);
-  if (!projectId || !client) {
-    fail("ملف google-services.json ناقص: لا يحتوي project_info.project_id أو عميل Android.");
+  const projectNumber = config?.project_info?.project_number;
+  const applicationId = readApplicationId();
+  if (!applicationId) fail("لم أجد applicationId في android/app/build.gradle.");
+
+  const client = (Array.isArray(config?.client) ? config.client : []).find(
+    (c) => c?.client_info?.android_client_info?.package_name === applicationId,
+  );
+  if (!projectId || !projectNumber || !client) {
+    fail("ملف google-services.json لا يحتوي بيانات المشروع أو عميل Android المطابق للحزمة " + applicationId);
   }
 
   const appId = client.client_info?.mobilesdk_app_id;
-  if (!appId) fail("ملف google-services.json ناقص: لا يحتوي mobilesdk_app_id لعميل Android.");
+  if (!appId || !appId.startsWith("1:" + projectNumber + ":android:")) {
+    fail("معرّف تطبيق Firebase لا يطابق رقم المشروع أو منصة Android.");
+  }
 
-  return { projectId, packageName: client.android_client_info.package_name, appId };
+  const expectedProjectId = process.env.FIREBASE_PROJECT_ID?.trim();
+  if (expectedProjectId && expectedProjectId !== projectId) {
+    fail("مشروع Firebase الخاص بالأندرويد لا يطابق FIREBASE_PROJECT_ID المتوقع.");
+  }
+
+  return { projectId, packageName: applicationId, appId };
 }
 
 function installGoogleServicesJson(config) {
@@ -241,8 +254,8 @@ function main() {
   }
 
   const config = loadFirebaseConfig();
-  installGoogleServicesJson(config);
   checkPackageName(config);
+  installGoogleServicesJson(config);
   ensureRootGradle();
   ensureAppGradle();
   ensureManifest(config, readCapacitorAppUrl());
