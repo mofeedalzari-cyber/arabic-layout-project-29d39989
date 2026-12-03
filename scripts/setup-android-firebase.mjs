@@ -32,7 +32,7 @@ const firebaseTarget = join(appDir, "google-services.json");
 
 const NOTIFICATION_CHANNEL = "karti_requests";
 const GOOGLE_SERVICES_PLUGIN = "com.google.gms.google-services";
-const GOOGLE_SERVICES_VERSION = "4.4.2";
+const GOOGLE_SERVICES_VERSION = "4.4.4";
 
 function read(path) {
   return readFileSync(path, "utf8");
@@ -145,7 +145,7 @@ function ensureRootGradle() {
     return;
   }
   let source = read(rootGradlePath);
-  if (source.includes(GOOGLE_SERVICES_PLUGIN)) {
+  if (source.includes(GOOGLE_SERVICES_PLUGIN) || source.includes("com.google.gms:google-services:")) {
     ok("إضافة google-services مذكورة في build.gradle للجذر.");
     return;
   }
@@ -183,19 +183,7 @@ function ensureAppGradle() {
     ok("إضافة google-services مفعّلة في android/app/build.gradle.");
   }
 
-  source = read(appGradlePath);
-  if (/com\.google\.firebase:firebase-messaging/.test(source)) {
-    ok("مكتبة firebase-messaging مذكورة في android/app/build.gradle.");
-    return;
-  }
-  if (/dependencies\s*\{/.test(source)) {
-    source = source.replace(
-      /(dependencies\s*\{)/,
-      `$1\n    implementation 'com.google.firebase:firebase-messaging:24.10.1'`,
-    );
-    write(appGradlePath, source);
-    ok("أُضيفت مكتبة firebase-messaging إلى android/app/build.gradle.");
-  }
+  // Capacitor Push Notifications supplies firebase-messaging; do not pin another version here.
 }
 
 // ---------------------------------------------------------------- manifest
