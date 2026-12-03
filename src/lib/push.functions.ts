@@ -121,12 +121,21 @@ export const notifyNewJoinRequest = createServerFn({ method: "POST" })
     const adminIds = (admins ?? []).map((r) => r.user_id);
     if (adminIds.length === 0) return { sent: 0, failed: 0, skipped: "no-admins" };
 
-    const { data: profs } = await supabaseAdmin
-      .from("profiles")
-      .select("id")
-      .eq("network_id", req.network_id)
-      .in("id", adminIds);
-    const targetIds = (profs ?? []).map((p) => p.id);
+    const [{ data: profs }, { data: net }] = await Promise.all([
+      supabaseAdmin
+        .from("profiles")
+        .select("id")
+        .eq("network_id", req.network_id)
+        .in("id", adminIds),
+      supabaseAdmin
+        .from("networks")
+        .select("owner_id")
+        .eq("id", req.network_id)
+        .maybeSingle(),
+    ]);
+    const targetIdSet = new Set((profs ?? []).map((p) => p.id));
+    if (net?.owner_id && adminIds.includes(net.owner_id)) targetIdSet.add(net.owner_id);
+    const targetIds = Array.from(targetIdSet);
     if (targetIds.length === 0) return { sent: 0, failed: 0, skipped: "no-admins" };
 
     const { data: rows } = await supabaseAdmin

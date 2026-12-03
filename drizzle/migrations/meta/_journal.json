@@ -71,6 +71,13 @@
       "when": 1796334019253,
       "tag": "0009_sync_admin_network_link",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796334437805,
+      "tag": "0010_push_tokens_include_network_owner",
+      "breakpoints": true
     }
   ]
 }

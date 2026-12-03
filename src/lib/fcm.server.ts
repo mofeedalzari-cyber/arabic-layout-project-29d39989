@@ -37,8 +37,7 @@ function pemToPkcs8(pem: string): ArrayBuffer {
   return buf.buffer;
 }
 
-function readServiceAccount(): ServiceAccount | null {
-  const raw = process.env["FIREBASE_SERVICE_ACCOUNT"];
+function parseServiceAccount(raw: string | undefined): ServiceAccount | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as ServiceAccount;
@@ -47,6 +46,14 @@ function readServiceAccount(): ServiceAccount | null {
   } catch {
     return null;
   }
+}
+
+function readServiceAccount(): ServiceAccount | null {
+  // Prefer FIREBASE_SERVICE_ACCOUNT_JSON (matches the Android app project) when present.
+  return (
+    parseServiceAccount(process.env["FIREBASE_SERVICE_ACCOUNT_JSON"]) ??
+    parseServiceAccount(process.env["FIREBASE_SERVICE_ACCOUNT"])
+  );
 }
 
 /**

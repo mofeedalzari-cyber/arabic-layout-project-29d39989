@@ -835,6 +835,7 @@ function PackageDetails({
   agentId: string;
   onClose: () => void;
 }) {
+  const { profile } = useAuth();
   const qc = useQueryClient();
   const [tab, setTab] = useState<"sold" | "available">("available");
   const [q, setQ] = useState("");
@@ -1041,6 +1042,17 @@ function PackageDetails({
                       qc.invalidateQueries({ queryKey: ["agent-cabin"] });
                       qc.invalidateQueries({ queryKey: ["sales"] });
                       qc.invalidateQueries({ queryKey: ["my-sales-stats"] });
+                      if (ok > 0 && profile?.network_id) {
+                        void reportPushDelivery(notifyNewSale({
+                          data: {
+                            networkId: profile.network_id,
+                            agentName: profile?.full_name || profile?.username || undefined,
+                            packageName: ok > 1 ? `${pkg.package_name} (${ok} كروت)` : (pkg.package_name ?? undefined),
+                            price: (Number(pkg.price) || 0) * ok || undefined,
+                            customerName: printCustomer?.name ?? undefined,
+                          },
+                        }));
+                      }
                       if (fail === 0) toast.success(`تم تحويل ${ok} كرت إلى مباع`);
                       else toast.warning(`تم ${ok} — فشل ${fail}`);
                       if (soldCodes.length === 0) {
