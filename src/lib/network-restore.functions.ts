@@ -175,7 +175,10 @@ export const restoreMyNetwork = createServerFn({ method: "POST" })
         _full_name: prof?.full_name ?? null,
         _phone: prof?.phone ?? null,
       });
-      if (createErr) throw new Error(`profiles: ${createErr.message}`);
+      if (createErr) {
+        console.error("[network-restore] restore_create_agent failed:", createErr.message);
+        throw new Error("تعذر إنشاء حساب أحد المناديب من النسخة الاحتياطية");
+      }
       if (!createdId) throw new Error("profiles: تعذر إنشاء حساب المندوب من النسخة");
 
       createdProfiles += 1;
@@ -190,14 +193,12 @@ export const restoreMyNetwork = createServerFn({ method: "POST" })
 
     const remapUserId = (oldId: any): string | null => findExistingProfileId(oldId);
 
-    const scrubUserRefs = (rows: any[], fields: string[]): any[] =>
-      rows.map((r) => {
-        const out = { ...r };
-        for (const f of fields) {
-          if (out[f] != null) out[f] = remapUserId(out[f]);
-        }
-        return out;
-      });
+    const strOrNull = (v: unknown) => (v == null ? null : String(v));
+    const numOrZero = (v: unknown) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    };
+    const nonNegNum = (v: unknown) => Math.max(0, numOrZero(v));
 
     const stats: Record<string, number> = { profiles: createdProfiles };
     async function ins(table: string, rows: any[]) {
@@ -206,7 +207,10 @@ export const restoreMyNetwork = createServerFn({ method: "POST" })
         return;
       }
       const { error } = await rpc("restore_insert_rows", { _table: table, _rows: rows });
-      if (error) throw new Error(`${table}: ${error.message}`);
+      if (error) {
+        console.error(`[network-restore] insert failed for ${table}:`, error.message);
+        throw new Error("تعذر استعادة بعض سجلات النسخة الاحتياطية؛ تأكد من سلامة بيانات الملف");
+      }
       stats[table] = rows.length;
     }
 
@@ -218,69 +222,130 @@ export const restoreMyNetwork = createServerFn({ method: "POST" })
     for (const c of cardsIn) if (c?.id) cardMap.set(c.id, genId());
     for (const r of reqsIn) if (r?.id) reqMap.set(r.id, genId());
 
-    const newPackages = packagesIn.map((p: any) => ({
-      ...p,
-      id: pkgMap.get(p.id) ?? genId(),
-      network_id: networkId,
-    }));
+    const newPackages = packagesIn
+      .filter((p: any) => p && typeof p === "object" && String(p.name ?? "").trim().length > 0)
+      .map((p: any) => ({
+        id: pkgMap.get(p.id) ?? genId(),
+        network_id: networkId,
+        name: String(p.name).trim(),
+        price: nonNegNum(p.price),
+        data_size: strOrNull(p.data_size),
+        speed: strOrNull(p.speed),
+        validity: strOrNull(p.validity),
+        description: strOrNull(p.description),
+        color: strOrNull(p.color),
+        icon: strOrNull(p.icon),
+        sort_order: Number.isFinite(Number(p.sort_order)) ? Math.trunc(Number(p.sort_order)) : 0,
+        is_active: p.is_active !== false,
+        allowed_time: strOrNull(p.allowed_time),
+        hotspot_profile: strOrNull(p.hotspot_profile),
+        created_at: strOrNull(p.created_at),
+        updated_at: strOrNull(p.updated_at),
+      }));
     await ins("packages", newPackages);
     const validPkgIds = new Set<string>(newPackages.map((p: any) => p.id));
 
-    const newCards = scrubUserRefs(
-      cardsIn.map((c: any) => ({
-        ...c,
+    const newCards = cardsIn
+      .filter((c: any) => c && typeof c === "object" && String(c.username ?? "").trim().length > 0)
+      .map((c: any) => ({
         id: cardMap.get(c.id) ?? genId(),
         network_id: networkId,
         package_id: pkgMap.get(c.package_id) ?? c.package_id,
-      })),
-      ["assigned_to", "sold_to"],
-    ).filter((c: any) => validPkgIds.has(c.package_id));
+        username: String(c.username).trim(),
+        password: strOrNull(c.password),
+        status: c.status === "ASSIGNED" || c.status === "SOLD" ? c.status : "AVAILABLE",
+        assigned_to: remapUserId(c.assigned_to),
+        assigned_at: strOrNull(c.assigned_at),
+        sold_to: remapUserId(c.sold_to),
+        sold_at: strOrNull(c.sold_at),
+        created_at: strOrNull(c.created_at),
+      }))
+      .filter((c: any) => validPkgIds.has(c.package_id));
     await ins("cards", newCards);
 
     const scrubbedReqs = reqsIn
+      .filter((r: any) => r && typeof r === "object")
       .map((r: any) => ({
-        ...r,
         id: reqMap.get(r.id) ?? genId(),
         network_id: networkId,
         agent_id: remapUserId(r.agent_id),
+        agent_username: String(r.agent_username ?? "").trim(),
+        agent_full_name: strOrNull(r.agent_full_name),
         package_id: pkgMap.get(r.package_id) ?? r.package_id,
+        package_name: String(r.package_name ?? "").trim(),
+        network_name: String(r.network_name ?? "").trim(),
+        quantity: Math.max(1, Math.trunc(numOrZero(r.quantity) || 1)),
+        approved_quantity:
+          r.approved_quantity == null ? null : Math.max(0, Math.trunc(numOrZero(r.approved_quantity))),
+        status: strOrNull(r.status) ?? "PENDING",
+        notes: strOrNull(r.notes),
+        reject_reason: strOrNull(r.reject_reason),
         decided_by: remapUserId(r.decided_by),
+        decided_at: strOrNull(r.decided_at),
+        payment_method: String(r.payment_method ?? "").toUpperCase() === "CASH" ? "CASH" : "CREDIT",
+        unit_price: nonNegNum(r.unit_price),
+        total_value: nonNegNum(r.total_value),
+        paid_amount: nonNegNum(r.paid_amount),
+        created_at: strOrNull(r.created_at),
+        updated_at: strOrNull(r.updated_at),
       }))
       .filter((r: any) => r.agent_id != null && validPkgIds.has(r.package_id));
     await ins("card_requests", scrubbedReqs);
     const insertedReqIds = new Set<string>(scrubbedReqs.map((r: any) => r.id));
 
-    const newSales = scrubUserRefs(
-      salesIn.map((s: any) => ({
-        ...s,
+    const newSales = salesIn
+      .filter((s: any) => s && typeof s === "object")
+      .map((s: any) => ({
         id: genId(),
+        transaction_no: strOrNull(s.transaction_no),
         network_id: networkId,
         package_id: pkgMap.get(s.package_id) ?? s.package_id,
         card_id: cardMap.get(s.card_id) ?? s.card_id,
-      })),
-      ["agent_id"],
-    ).filter((s: any) => s.agent_id != null && validPkgIds.has(s.package_id));
+        agent_id: remapUserId(s.agent_id),
+        price: nonNegNum(s.price),
+        package_name: String(s.package_name ?? "").trim(),
+        network_name: String(s.network_name ?? "").trim(),
+        agent_username: String(s.agent_username ?? "").trim(),
+        agent_full_name: strOrNull(s.agent_full_name),
+        sold_at: strOrNull(s.sold_at),
+        buyer_name: strOrNull(s.buyer_name),
+        customer_id: null,
+        card_number: strOrNull(s.card_number),
+        is_external: Boolean(s.is_external),
+      }))
+      .filter((s: any) => s.agent_id != null && validPkgIds.has(s.package_id));
     await ins("sales", newSales);
 
     await ins(
       "join_requests",
       joinReqsIn
+        .filter((r: any) => r && typeof r === "object")
         .map((r: any) => ({
-          ...r,
           id: genId(),
           network_id: networkId,
           agent_id: remapUserId(r.agent_id),
+          agent_username: String(r.agent_username ?? "").trim(),
+          agent_full_name: strOrNull(r.agent_full_name),
+          agent_phone: strOrNull(r.agent_phone),
+          status: strOrNull(r.status) ?? "PENDING",
+          reject_reason: strOrNull(r.reject_reason),
+          requested_at: strOrNull(r.requested_at),
+          decided_at: strOrNull(r.decided_at),
           decided_by: remapUserId(r.decided_by),
         }))
         .filter((r: any) => r.agent_id != null),
     );
 
     const scrubbedPayments = paymentsIn
+      .filter((r: any) => r && typeof r === "object" && numOrZero(r.amount) > 0)
       .map((r: any) => ({
-        ...r,
         id: genId(),
         request_id: reqMap.get(r.request_id) ?? r.request_id,
+        amount: numOrZero(r.amount),
+        note: strOrNull(r.note),
         recorded_by: remapUserId(r.recorded_by) ?? userId,
+        recorded_by_username: strOrNull(r.recorded_by_username),
+        created_at: strOrNull(r.created_at),
       }))
       .filter((r: any) => r.request_id && insertedReqIds.has(r.request_id));
     await ins("request_payments", scrubbedPayments);
@@ -296,11 +361,16 @@ export const restoreMyNetwork = createServerFn({ method: "POST" })
     for (const c of customersIn) if (c?.id) custMap.set(String(c.id), genId());
 
     const newCustomers = customersIn
+      .filter((c: any) => c && typeof c === "object" && String(c.whatsapp ?? "").trim().length > 0)
       .map((c: any) => ({
-        ...c,
         id: custMap.get(String(c.id)) ?? genId(),
         network_id: networkId,
         agent_id: remapUserId(c.agent_id) ?? userId,
+        name: String(c.name ?? "").trim() || "زبون",
+        whatsapp: String(c.whatsapp).trim(),
+        credit_limit: c.credit_limit == null ? null : nonNegNum(c.credit_limit),
+        created_at: strOrNull(c.created_at),
+        updated_at: strOrNull(c.updated_at),
       }))
       .filter((c: any) => c.whatsapp);
     await ins("customers", newCustomers);
@@ -309,24 +379,39 @@ export const restoreMyNetwork = createServerFn({ method: "POST" })
     await ins(
       "customer_payments",
       custPaymentsIn
+        .filter((p: any) => p && typeof p === "object" && numOrZero(p.amount) !== 0)
         .map((p: any) => ({
-          ...p,
           id: genId(),
           network_id: networkId,
           customer_id: custMap.get(String(p.customer_id)) ?? p.customer_id,
           agent_id: remapUserId(p.agent_id) ?? userId,
+          amount: numOrZero(p.amount),
+          note: strOrNull(p.note),
+          payment_kind: p.payment_kind === "SALE" || p.payment_kind === "ADDED" ? p.payment_kind : null,
+          created_at: strOrNull(p.created_at),
         }))
         .filter((p: any) => validCustIds.has(p.customer_id)),
     );
 
     await ins(
       "mikrotiks",
-      mikrotiksIn.map((m: any) => ({
-        ...m,
-        id: genId(),
-        network_id: networkId,
-        created_by: remapUserId(m.created_by) ?? userId,
-      })),
+      mikrotiksIn
+        .filter((m: any) => m && typeof m === "object" && String(m.host ?? "").trim().length > 0)
+        .map((m: any) => ({
+          id: genId(),
+          network_id: networkId,
+          name: String(m.name ?? "").trim() || "راوتر",
+          host: String(m.host).trim(),
+          username: String(m.username ?? "").trim(),
+          password: String(m.password ?? ""),
+          port: Number.isFinite(Number(m.port)) ? Math.trunc(Number(m.port)) : 8728,
+          use_https: Boolean(m.use_https),
+          notes: strOrNull(m.notes),
+          created_by: remapUserId(m.created_by) ?? userId,
+          allow_agent_provision: Boolean(m.allow_agent_provision),
+          created_at: strOrNull(m.created_at),
+          updated_at: strOrNull(m.updated_at),
+        })),
     );
 
     return { network_id: networkId, stats, created_network: createdNetwork };

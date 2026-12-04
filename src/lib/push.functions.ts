@@ -202,22 +202,22 @@ export const notifyRequestDecision = createServerFn({ method: "POST" })
 
 /** إشعار لمديري الشبكة عند وصول طلب انضمام مندوب جديد (يُستدعى بعد التسجيل قبل التفعيل) */
 export const notifyNewJoinRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) =>
     z
       .object({
-        networkName: z.string().min(1).max(120),
-        username: z.string().min(1).max(60),
+        networkName: z.string().max(120).optional(),
         fullName: z.string().max(120).optional(),
       })
       .parse(data),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: req } = await supabaseAdmin
       .from("join_requests")
       .select("id, network_id, agent_full_name, agent_username, status")
-      .eq("agent_username", data.username)
+      .eq("agent_id", context.userId)
       .eq("status", "PENDING")
       .order("requested_at", { ascending: false })
       .limit(1)
@@ -264,7 +264,7 @@ export const notifyNewJoinRequest = createServerFn({ method: "POST" })
       networkId: req.network_id,
       kind: "join_request",
       title: "طلب انضمام جديد",
-      body: `${who} · ${data.networkName}`,
+      body: data.networkName ? `${who} · ${data.networkName}` : who,
       path: "/app/join-requests",
       tag: `join-${req.id}`,
       dedupeKey: `join-${req.id}`,

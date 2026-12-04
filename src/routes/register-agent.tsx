@@ -103,7 +103,7 @@ function AgentRegisterPage() {
     }
 
     void reportPushDelivery(notifyNewJoinRequest({
-      data: { networkName: regNet.trim(), username, fullName: regName.trim() },
+      data: { networkName: regNet.trim(), fullName: regName.trim() },
     }));
 
     toast.success("تم إنشاء الحساب! سيتم تفعيله من قبل مدير الشبكة قبل البدء.");

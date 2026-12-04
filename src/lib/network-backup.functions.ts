@@ -11,6 +11,12 @@ export const backupMyNetwork = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
 
+    const { data: isAdmin, error: roleErr } = await supabase.rpc("has_role", {
+      _user_id: userId,
+      _role: "admin",
+    });
+    if (roleErr || isAdmin !== true) throw new Error("FORBIDDEN");
+
     const { data: network, error: nErr } = await supabase
       .from("networks")
       .select("*")

@@ -961,7 +961,9 @@ function CustomersPage() {
   }
 
   async function deleteCustomerPayment(id: string) {
-    const { error } = await supabase.from("customer_payments").delete().eq("id", id);
+    const { error } = await (supabase.rpc as any)("delete_customer_payment", {
+      _payment_id: id,
+    });
     if (error) {
       toast.error(error.message);
       return;
@@ -984,22 +986,15 @@ function CustomersPage() {
       const cardNo = chargeCard.trim();
       const noteBase = chargeNote.trim();
 
-      // المبلغ المضاف يكون بين المندوب والزبون فقط — لا يُسجَّل كعملية بيع
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("network_id")
-        .eq("id", user.id)
-        .maybeSingle();
+      // المبلغ المضاف يُسجّل عبر دالة محمية تتحقق من الصلاحية وسقف السحب
       const parts: string[] = ["مبلغ مضاف"];
       if (pkg) parts.push(`${pkg.name}${qty > 1 ? ` × ${qty}` : ""}`);
       if (cardNo) parts.push(`رقم الكرت: ${cardNo}`);
       if (noteBase) parts.push(noteBase);
-      const { error } = await supabase.from("customer_payments").insert({
-        customer_id: chargeFor.id,
-        agent_id: user.id,
-        network_id: prof?.network_id ?? null,
-        amount: -Math.abs(amount),
-        note: parts.join(" — "),
+      const { error } = await (supabase.rpc as any)("record_customer_charge", {
+        _customer_id: chargeFor.id,
+        _amount: Math.abs(amount),
+        _note: parts.join(" — "),
       });
       if (error) {
         toast.error("تعذر إضافة المبلغ: " + error.message);

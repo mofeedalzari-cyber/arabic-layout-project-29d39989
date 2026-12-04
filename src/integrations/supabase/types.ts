@@ -1281,6 +1281,10 @@ export type Database = {
         Args: { _customer_id: string; _delete_cards?: boolean }
         Returns: undefined
       }
+      delete_customer_payment: {
+        Args: { _payment_id: string }
+        Returns: undefined
+      }
       delete_my_orders: { Args: { _ids: string[] }; Returns: number }
       delete_sale:
         | { Args: { _sale_id: string }; Returns: undefined }
@@ -1391,6 +1395,10 @@ export type Database = {
           created: number
           total_value: number
         }[]
+      }
+      record_customer_charge: {
+        Args: { _amount: number; _customer_id: string; _note?: string }
+        Returns: string
       }
       record_customer_repayment: {
         Args: {

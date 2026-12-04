@@ -1,7 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { getDeviceCreds, withRouter, friendlyMtError, type MtCreds } from "./mikrotik.server";
+import {
+  assertMikrotikAdmin,
+  getDeviceCreds,
+  withRouter,
+  friendlyMtError,
+  type MtCreds,
+} from "./mikrotik.server";
 
 const idInput = (data: unknown) => z.object({ mikrotikId: z.string().uuid() }).parse(data);
 
@@ -9,7 +15,7 @@ export const mtGetOverview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(idInput)
   .handler(async ({ data, context }) => {
-    const creds = await getDeviceCreds(context.supabase, data.mikrotikId);
+    const creds = await getDeviceCreds(context.supabase, context.userId, data.mikrotikId);
     return withRouter(creds, async (api) => {
       const [resource, identity] = await Promise.all([
         api.write("/system/resource/print"),
@@ -33,7 +39,7 @@ export const mtGetActive = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(idInput)
   .handler(async ({ data, context }) => {
-    const creds = await getDeviceCreds(context.supabase, data.mikrotikId);
+    const creds = await getDeviceCreds(context.supabase, context.userId, data.mikrotikId);
     return withRouter(creds, (api) => api.write("/ip/hotspot/active/print"));
   });
 
@@ -43,7 +49,7 @@ export const mtKickActive = createServerFn({ method: "POST" })
     z.object({ mikrotikId: z.string().uuid(), activeId: z.string().min(1).max(64) }).parse(data),
   )
   .handler(async ({ data, context }) => {
-    const creds = await getDeviceCreds(context.supabase, data.mikrotikId);
+    const creds = await getDeviceCreds(context.supabase, context.userId, data.mikrotikId);
     return withRouter(creds, async (api) => {
       await api.write("/ip/hotspot/active/remove", [`=.id=${data.activeId}`]);
       return { ok: true };
@@ -54,7 +60,7 @@ export const mtGetUsers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(idInput)
   .handler(async ({ data, context }) => {
-    const creds = await getDeviceCreds(context.supabase, data.mikrotikId);
+    const creds = await getDeviceCreds(context.supabase, context.userId, data.mikrotikId);
     return withRouter(creds, (api) => api.write("/ip/hotspot/user/print"));
   });
 
@@ -71,7 +77,7 @@ export const mtAddUser = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    const creds = await getDeviceCreds(context.supabase, data.mikrotikId);
+    const creds = await getDeviceCreds(context.supabase, context.userId, data.mikrotikId);
     return withRouter(creds, async (api) => {
       await api.write("/ip/hotspot/user/add", [
         `=name=${data.name}`,
@@ -89,7 +95,7 @@ export const mtDeleteUser = createServerFn({ method: "POST" })
     z.object({ mikrotikId: z.string().uuid(), userId: z.string().min(1).max(64) }).parse(data),
   )
   .handler(async ({ data, context }) => {
-    const creds = await getDeviceCreds(context.supabase, data.mikrotikId);
+    const creds = await getDeviceCreds(context.supabase, context.userId, data.mikrotikId);
     return withRouter(creds, async (api) => {
       await api.write("/ip/hotspot/user/remove", [`=.id=${data.userId}`]);
       return { ok: true };
@@ -100,7 +106,7 @@ export const mtGetProfiles = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(idInput)
   .handler(async ({ data, context }) => {
-    const creds = await getDeviceCreds(context.supabase, data.mikrotikId);
+    const creds = await getDeviceCreds(context.supabase, context.userId, data.mikrotikId);
     return withRouter(creds, (api) => api.write("/ip/hotspot/user/profile/print"));
   });
 
@@ -118,7 +124,7 @@ export const mtAddProfile = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    const creds = await getDeviceCreds(context.supabase, data.mikrotikId);
+    const creds = await getDeviceCreds(context.supabase, context.userId, data.mikrotikId);
     return withRouter(creds, async (api) => {
       const args = [`=name=${data.name}`];
       if (data.rateLimit) args.push(`=rate-limit=${data.rateLimit}`);
@@ -135,7 +141,7 @@ export const mtDeleteProfile = createServerFn({ method: "POST" })
     z.object({ mikrotikId: z.string().uuid(), profileId: z.string().min(1).max(64) }).parse(data),
   )
   .handler(async ({ data, context }) => {
-    const creds = await getDeviceCreds(context.supabase, data.mikrotikId);
+    const creds = await getDeviceCreds(context.supabase, context.userId, data.mikrotikId);
     return withRouter(creds, async (api) => {
       await api.write("/ip/hotspot/user/profile/remove", [`=.id=${data.profileId}`]);
       return { ok: true };
@@ -162,6 +168,7 @@ export const mtTestConnection = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
+    await assertMikrotikAdmin(context.supabase, context.userId);
     let creds: MtCreds = {
       host: data.host.trim(),
       port: data.port || 8728,
@@ -170,7 +177,7 @@ export const mtTestConnection = createServerFn({ method: "POST" })
       use_ssl: data.use_ssl ?? false,
     };
     if (data.mikrotikId && !creds.password) {
-      const stored = await getDeviceCreds(context.supabase, data.mikrotikId);
+      const stored = await getDeviceCreds(context.supabase, context.userId, data.mikrotikId);
       creds = { ...creds, password: stored.password };
     }
     try {

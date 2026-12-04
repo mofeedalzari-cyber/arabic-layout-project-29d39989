@@ -16,6 +16,9 @@ export const backupMyAgentData = createServerFn({ method: "POST" })
       .select("*")
       .eq("id", userId)
       .maybeSingle();
+    if (!profile || profile.is_active !== true || !profile.network_id) {
+      throw new Error("حسابك غير نشط أو غير مرتبط بشبكة حالياً");
+    }
 
     const [customers, sales, requests, cards, custPayments] = await Promise.all([
       supabase.from("customers").select("*").eq("agent_id", userId),
@@ -39,7 +42,10 @@ export const backupMyAgentData = createServerFn({ method: "POST" })
       cards.error,
       custPayments.error,
     ].filter(Boolean);
-    if (errs.length) throw new Error(errs.map((e) => e!.message).join(" | "));
+    if (errs.length) {
+      console.error("[agent-backup] export failed:", errs.map((e) => e!.message).join(" | "));
+      throw new Error("تعذر تصدير النسخة الاحتياطية حالياً");
+    }
 
     // request_payments recorded by the agent
     const reqIds = (requests.data ?? []).map((r: any) => r.id);
@@ -84,28 +90,22 @@ export const restoreMyAgentData = createServerFn({ method: "POST" })
     // Agent's network + username
     const { data: profile } = await supabase
       .from("profiles")
-      .select("network_id, username")
+      .select("network_id, username, is_active")
       .eq("id", userId)
       .maybeSingle();
-    const networkId = profile?.network_id ?? null;
+    if (!profile || profile.is_active !== true || !profile.network_id) {
+      throw new Error("حسابك غير نشط أو غير مرتبط بشبكة حالياً");
+    }
+    const networkId = profile.network_id;
     const agentUsername = profile?.username ?? "";
 
     let customersRestored = 0;
     let customersSkipped = 0;
     let requestsRestored = 0;
     let requestsSkipped = 0;
-    let paymentsRestored = 0;
-    let paymentsSkipped = 0;
     const notes: string[] = [];
 
-    // Build a map from old customer id -> whatsapp for later payment remap
     const backupCustomers = Array.isArray(payload.customers) ? payload.customers : [];
-    const oldCustomerIdToWhatsapp = new Map<string, string>();
-    for (const c of backupCustomers) {
-      if (c?.id && c?.whatsapp)
-        oldCustomerIdToWhatsapp.set(String(c.id), String(c.whatsapp).trim());
-    }
-
     // 1) Customers — insert new only (dedupe by whatsapp per agent)
     if (backupCustomers.length) {
       const { data: existing } = await supabase
@@ -130,7 +130,10 @@ export const restoreMyAgentData = createServerFn({ method: "POST" })
         const { error, count } = await supabase
           .from("customers")
           .insert(toInsert, { count: "exact" });
-        if (error) throw new Error(`فشل استعادة الزبائن: ${error.message}`);
+        if (error) {
+          console.error("[agent-restore] customers insert failed:", error.message);
+          throw new Error("تعذر استعادة قائمة الزبائن؛ تأكد من صحة بيانات الملف");
+        }
         customersRestored = count ?? toInsert.length;
       }
     }
@@ -177,51 +180,22 @@ export const restoreMyAgentData = createServerFn({ method: "POST" })
         const { error, count } = await supabase
           .from("card_requests")
           .insert(toInsertReq, { count: "exact" });
-        if (error) throw new Error(`فشل استعادة الطلبات: ${error.message}`);
+        if (error) {
+          console.error("[agent-restore] card_requests insert failed:", error.message);
+          throw new Error("تعذر استعادة طلبات الكروت؛ تأكد من صحة بيانات الملف");
+        }
         requestsRestored = count ?? toInsertReq.length;
       }
-    } else if (requests.length && !networkId) {
-      notes.push("لا يمكن استعادة الطلبات: حسابك غير مرتبط بشبكة.");
     }
 
-    // 3) Customer payments — remap old customer_id -> current customer_id by whatsapp
+    // 3) Customer payments — financial entries are protected and cannot be self-inserted via backup restore
     const custPayments = Array.isArray(payload.customer_payments) ? payload.customer_payments : [];
+    const paymentsRestored = 0;
+    const paymentsSkipped = custPayments.length;
     if (custPayments.length) {
-      const { data: myCustomers } = await supabase
-        .from("customers")
-        .select("id, whatsapp")
-        .eq("agent_id", userId);
-      const waToId = new Map<string, string>();
-      for (const c of myCustomers ?? []) {
-        if (c?.whatsapp) waToId.set(String(c.whatsapp).trim(), c.id);
-      }
-
-      const toInsertPay = custPayments
-        .map((p: any) => {
-          const wa = oldCustomerIdToWhatsapp.get(String(p.customer_id));
-          const newCustId = wa ? waToId.get(wa) : null;
-          if (!newCustId) return null;
-          const amt = Number(p.amount);
-          if (!Number.isFinite(amt)) return null;
-          return {
-            customer_id: newCustId,
-            agent_id: userId,
-            network_id: networkId,
-            amount: amt,
-            note: p.note ?? null,
-            created_at: p.created_at ?? undefined,
-          };
-        })
-        .filter(Boolean) as any[];
-
-      paymentsSkipped = custPayments.length - toInsertPay.length;
-      if (toInsertPay.length) {
-        const { error, count } = await supabase
-          .from("customer_payments")
-          .insert(toInsertPay, { count: "exact" });
-        if (error) throw new Error(`فشل استعادة تسديدات الزبائن: ${error.message}`);
-        paymentsRestored = count ?? toInsertPay.length;
-      }
+      notes.push(
+        "لا يمكن استعادة سجل تسديدات الزبائن مباشرة من نسخة المندوب حفاظاً على دقة الأرصدة؛ تُستعاد من نسخة مدير الشبكة.",
+      );
     }
 
     const salesCount = Array.isArray(payload.sales) ? payload.sales.length : 0;

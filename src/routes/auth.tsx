@@ -2,8 +2,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { sanitizeText, sanitizeDigits } from "@/lib/sanitize";
-import { useAuth, usernameToEmail } from "@/lib/auth-context";
+import { sanitizeText } from "@/lib/sanitize";
+import { useAuth } from "@/lib/auth-context";
+import { signInWithPhoneOrUsername } from "@/lib/auth.functions";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -127,84 +128,23 @@ function AuthPage() {
 
     setBusy(true);
     try {
-      const digits = sanitizeDigits(identifier);
-
-      // Brute-force guard: server-side lockout after repeated failures.
-      if (digits) {
-        const { data: lock } = await (supabase.rpc as any)("login_guard_check", {
-          _phone: digits,
-        });
-        const secs = typeof lock === "number" ? lock : 0;
-        if (secs > 0) {
-          toast.error(
-            `تم إيقاف المحاولات مؤقتًا بسبب محاولات دخول خاطئة. أعد المحاولة بعد ${Math.ceil(secs / 60)} دقيقة`,
-          );
-          return;
-        }
-      }
-
-      const fail = async (message: string) => {
-        if (digits) {
-          await (supabase.rpc as any)("login_guard_record", { _phone: digits, _ok: false });
-        }
-        toast.error(message);
-      };
-
-      let loginName: string | null = null;
-
-      if (digits) {
-        const { data, error: lookupError } = await (supabase.rpc as any)(
-          "username_from_phone",
-          { _phone: digits },
-        );
-        if (lookupError) throw lookupError;
-        loginName = typeof data === "string" && data ? data : null;
-      } else if (/^[a-zA-Z0-9._-]{3,30}$/.test(identifier)) {
-        loginName = identifier;
-      }
-
-      if (!loginName) {
-        await fail("رقم الجوال أو كلمة المرور غير صحيحة");
-        return;
-      }
-
-      const { data: signIn, error } = await supabase.auth.signInWithPassword({
-        email: usernameToEmail(loginName),
-        password: p.data,
+      const res = await signInWithPhoneOrUsername({
+        data: { identifier, password: p.data, accountType },
       });
-      if (error || !signIn.user) {
-        await fail("رقم الجوال أو كلمة المرور غير صحيحة");
+      if (!res.ok) {
+        toast.error(res.error);
         return;
       }
 
-      const { data: roles, error: rolesErr } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", signIn.user.id);
-      if (rolesErr) {
-        await supabase.auth.signOut({ scope: "local" });
-        toast.error("تعذر التحقق من نوع الحساب، أعد المحاولة");
-        return;
-      }
-      const has = (r: string) => !!roles?.some((x) => x.role === r);
-      const allowed = has("superadmin")
-        ? true
-        : accountType === "agent"
-          ? has("agent")
-          : has("admin");
-      if (!allowed) {
-        await supabase.auth.signOut({ scope: "local" });
-        toast.error(
-          accountType === "agent"
-            ? "هذا الحساب ليس حساب مندوب توزيع، اختر «وكيل / مدير شبكة»"
-            : "هذا الحساب ليس حساب مدير شبكة، اختر «مندوب توزيع»",
-        );
+      const { error: sessionErr } = await supabase.auth.setSession({
+        access_token: res.access_token,
+        refresh_token: res.refresh_token,
+      });
+      if (sessionErr) {
+        toast.error("تعذر بدء الجلسة، أعد المحاولة");
         return;
       }
 
-      if (digits) {
-        await (supabase.rpc as any)("login_guard_record", { _phone: digits, _ok: true });
-      }
       persistCredentials();
       toast.success("تم تسجيل الدخول");
       navigate({ to: "/app" });

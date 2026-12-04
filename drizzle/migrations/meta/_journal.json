@@ -85,6 +85,13 @@
       "when": 1796412348111,
       "tag": "0011_user_notifications_and_badge_counts",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796414174939,
+      "tag": "0012_harden_security_access_and_integrity",
+      "breakpoints": true
     }
   ]
 }
