@@ -3,6 +3,9 @@
 // 2) المتصفح/PWA عبر Service Worker Notification
 // آمنة تمامًا في SSR.
 import { toast } from "sonner";
+import { notificationIdFromTag, rememberNotificationTag } from "./notification-dedupe";
+
+const CHANNEL_ID = "karti_requests";
 
 let nativeChannelReady = false;
 let webPermissionAsked = false;
@@ -25,13 +28,14 @@ export async function ensureNotificationPermission(): Promise<boolean> {
       if (!nativeChannelReady) {
         try {
           await LocalNotifications.createChannel({
-            id: "karti_alerts",
-            name: "تنبيهات كرتي",
-            description: "طلبات سحب الكروت وطلبات الانضمام والقرارات",
+            id: CHANNEL_ID,
+            name: "طلبات وإشعارات كرتي",
+            description: "إشعارات طلبات سحب الكروت والمبيعات والموافقات",
             importance: 5,
             visibility: 1,
             vibration: true,
             sound: "default",
+            lights: true,
           });
           nativeChannelReady = true;
         } catch {
@@ -71,6 +75,7 @@ export type SystemNotifyInput = {
 /** إظهار إشعار نظام أعلى الشاشة */
 export async function systemNotify({ title, body, largeBody, path, tag }: SystemNotifyInput): Promise<void> {
   if (typeof window === "undefined") return;
+  if (!rememberNotificationTag(tag)) return;
   const allowed = await ensureNotificationPermission();
   if (!allowed) return;
 
@@ -80,13 +85,13 @@ export async function systemNotify({ title, body, largeBody, path, tag }: System
       await LocalNotifications.schedule({
         notifications: [
           {
-            id: Math.floor(Math.random() * 2_000_000_000),
+            id: notificationIdFromTag(tag),
             title,
             body: body ?? "",
             largeBody: largeBody || body || undefined,
             summaryText: "كرتي",
-            channelId: "karti_alerts",
-            extra: { path },
+            channelId: CHANNEL_ID,
+            extra: { path: path || "/app", tag },
           },
         ],
       });

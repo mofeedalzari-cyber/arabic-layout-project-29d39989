@@ -64,6 +64,14 @@ const config: CapacitorConfig = {
       style: "LIGHT",
       overlaysWebView: true,
     },
+    PushNotifications: {
+      presentationOptions: ["badge", "sound", "alert"],
+    },
+    LocalNotifications: {
+      smallIcon: "ic_launcher",
+      iconColor: "#009688",
+      sound: "default",
+    },
   },
 };
 

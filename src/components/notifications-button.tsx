@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { Bell, Inbox, UserPlus, ShieldAlert, CreditCard } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, CheckCheck, Inbox, UserPlus, ShieldAlert, CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,12 +14,52 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { supabase } from "@/integrations/supabase/client";
 import { setAppBadge } from "@/lib/app-badge";
+import { parseNotificationPath } from "@/lib/notification-dedupe";
+
+type UserNotificationRow = {
+  id: string;
+  title: string;
+  body: string;
+  path: string;
+  kind: string;
+  is_read: boolean;
+  created_at: string;
+};
 
 export function NotificationsButton() {
   const { role, profile, isSuperadmin } = useAuth();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
 
   const networkId = profile?.network_id ?? null;
+  const userId = profile?.id ?? null;
+
+  const { data: unreadData = { unreadCount: 0, recent: [] as UserNotificationRow[] } } = useQuery({
+    queryKey: ["user-notifications", userId],
+    queryFn: async () => {
+      if (!userId) return { unreadCount: 0, recent: [] as UserNotificationRow[] };
+      const [{ count }, { data: rows }] = await Promise.all([
+        supabase
+          .from("user_notifications")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .eq("is_read", false),
+        supabase
+          .from("user_notifications")
+          .select("id, title, body, path, kind, is_read, created_at")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(15),
+      ]);
+      return {
+        unreadCount: count ?? 0,
+        recent: (rows ?? []) as UserNotificationRow[],
+      };
+    },
+    refetchInterval: 60_000,
+    enabled: !!userId,
+  });
 
   const { data: counts = { total: 0, requests: 0, joins: 0, pendingAgent: 0, inactiveNetworks: 0 } } =
     useQuery({
@@ -73,10 +113,49 @@ export function NotificationsButton() {
       enabled: !!profile,
     });
 
-  // شارة العدد على أيقونة التطبيق (مثل فيسبوك)
+  // تحديث فوري عند وصول إشعار Push أو فتحه أو عودة التطبيق
   useEffect(() => {
-    void setAppBadge(counts.total);
-  }, [counts.total]);
+    if (typeof window === "undefined") return;
+    const onPush = () => {
+      void qc.invalidateQueries({ queryKey: ["user-notifications"] });
+      void qc.invalidateQueries({ queryKey: ["notifications-count"] });
+    };
+    window.addEventListener("karti:notification-received", onPush);
+    return () => window.removeEventListener("karti:notification-received", onPush);
+  }, [qc]);
+
+  const badgeTotal = isSuperadmin
+    ? unreadData.unreadCount + counts.inactiveNetworks
+    : unreadData.unreadCount;
+
+  // شارة العدد الحقيقي للإشعارات غير المقروءة على أيقونة التطبيق
+  useEffect(() => {
+    void setAppBadge(badgeTotal);
+  }, [badgeTotal]);
+
+  const markOneRead = async (n: UserNotificationRow) => {
+    setOpen(false);
+    if (!n.is_read) {
+      const { data: remaining } = await supabase.rpc("mark_notifications_read", {
+        _ids: [n.id],
+      });
+      if (typeof remaining === "number") void setAppBadge(isSuperadmin ? remaining + counts.inactiveNetworks : remaining);
+      void qc.invalidateQueries({ queryKey: ["user-notifications"] });
+    }
+    const parsed = parseNotificationPath(n.path);
+    if (parsed) {
+      void navigate(
+        parsed.search ? ({ to: parsed.to as any, search: parsed.search as any }) : ({ to: parsed.to as any }),
+      );
+    }
+  };
+
+  const markAllRead = async () => {
+    const { data: remaining } = await supabase.rpc("mark_notifications_read");
+    const next = typeof remaining === "number" ? remaining : 0;
+    void setAppBadge(isSuperadmin ? next + counts.inactiveNetworks : next);
+    void qc.invalidateQueries({ queryKey: ["user-notifications"] });
+  };
 
   const items: { to: string; label: string; count: number; icon: typeof Inbox }[] = [];
 
@@ -116,15 +195,27 @@ export function NotificationsButton() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="rounded-xl relative" aria-label="الإشعارات">
           <Bell className="h-5 w-5" />
-          {counts.total > 0 && (
+          {badgeTotal > 0 && (
             <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold px-1">
-              {counts.total > 99 ? "99+" : counts.total}
+              {badgeTotal > 99 ? "99+" : badgeTotal}
             </span>
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel className="text-right">الإشعارات</DropdownMenuLabel>
+      <DropdownMenuContent align="end" className="w-72 max-h-[75vh] overflow-y-auto">
+        <DropdownMenuLabel className="flex items-center justify-between text-right">
+          <span>الإشعارات</span>
+          {unreadData.unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void markAllRead()}
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+            >
+              <CheckCheck className="h-3.5 w-3.5" />
+              قراءة الكل
+            </button>
+          )}
+        </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {items.map((it) => {
           const Icon = it.icon;
@@ -144,7 +235,31 @@ export function NotificationsButton() {
             </DropdownMenuItem>
           );
         })}
-        {items.every((it) => it.count === 0) && (
+        {unreadData.recent.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            {unreadData.recent.map((n) => (
+              <DropdownMenuItem
+                key={n.id}
+                onClick={() => void markOneRead(n)}
+                className="flex flex-col items-start gap-0.5 text-right cursor-pointer py-2"
+              >
+                <div className="flex items-center justify-between w-full gap-2">
+                  <span className={n.is_read ? "text-xs font-medium text-muted-foreground" : "text-xs font-bold text-foreground"}>
+                    {n.title}
+                  </span>
+                  {!n.is_read && <span className="h-2 w-2 rounded-full bg-destructive shrink-0" />}
+                </div>
+                {n.body && (
+                  <span className="text-[11px] text-muted-foreground line-clamp-2 w-full text-right">
+                    {n.body}
+                  </span>
+                )}
+              </DropdownMenuItem>
+            ))}
+          </>
+        )}
+        {items.every((it) => it.count === 0) && unreadData.recent.length === 0 && (
           <div className="px-2 py-4 text-center text-sm text-muted-foreground">
             لا توجد إشعارات جديدة
           </div>

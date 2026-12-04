@@ -8,6 +8,12 @@
 import type { Router } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { persistPushToken } from "./push-token-registration";
+import { setAppBadge, syncAppBadgeFromDb } from "./app-badge";
+import {
+  notificationIdFromTag,
+  parseNotificationPath,
+  rememberNotificationTag,
+} from "./notification-dedupe";
 
 const CHANNEL_ID = "karti_requests";
 
@@ -41,6 +47,10 @@ export function getPushDiagnostics(): PushDiagnostics {
   return { ...state };
 }
 
+export function isNativePushRegistered(): boolean {
+  return isNative() && state.phase === "registered";
+}
+
 function isNative(): boolean {
   if (typeof window === "undefined") return false;
   return !!(window as any).Capacitor?.isNativePlatform?.();
@@ -71,7 +81,10 @@ async function showLocalNotification(payload: {
   title?: string;
   body?: string;
   path?: string;
+  tag?: string;
+  notificationId?: string;
 }) {
+  if (!rememberNotificationTag(payload.tag)) return;
   try {
     const { LocalNotifications } = await import("@capacitor/local-notifications");
     const perm = await LocalNotifications.checkPermissions();
@@ -81,11 +94,15 @@ async function showLocalNotification(payload: {
     await LocalNotifications.schedule({
       notifications: [
         {
-          id: Math.floor(Date.now() % 1_000_000_000),
+          id: notificationIdFromTag(payload.tag),
           title: payload.title || "كرتي",
           body: payload.body || "",
           channelId: CHANNEL_ID,
-          extra: { path: payload.path || "/app" },
+          extra: {
+            path: payload.path || "/app",
+            tag: payload.tag || "",
+            notificationId: payload.notificationId || "",
+          },
         },
       ],
     });
@@ -93,6 +110,49 @@ async function showLocalNotification(payload: {
   } catch {
     /* الإشعار سيظهره النظام عند رجوع التطبيق للخلفية */
   }
+}
+
+async function handleNotificationOpen(
+  router: Router<any, any> | undefined,
+  rawPath?: string,
+  notificationId?: string,
+) {
+  try {
+    if (notificationId) {
+      const { data: remaining } = await supabase.rpc("mark_notifications_read", {
+        _ids: [notificationId],
+      });
+      if (typeof remaining === "number") await setAppBadge(remaining);
+    } else if (rawPath) {
+      const parsedPath = parseNotificationPath(rawPath);
+      if (parsedPath) {
+        const { data: remaining } = await supabase.rpc("mark_notifications_read", {
+          _path: parsedPath.to,
+        });
+        if (typeof remaining === "number") await setAppBadge(remaining);
+      }
+    }
+  } catch {
+    /* متابعة التنقل حتى لو فشل تحديث القراءة */
+  }
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("karti:notification-received"));
+  }
+
+  const parsed = parseNotificationPath(rawPath);
+  if (!parsed) return;
+  try {
+    if (router) {
+      await router.navigate(
+        parsed.search ? ({ to: parsed.to as any, search: parsed.search as any }) : ({ to: parsed.to as any }),
+      );
+      return;
+    }
+  } catch {
+    /* fallback */
+  }
+  window.location.assign(rawPath!);
 }
 
 export async function initPushNotifications(router?: Router<any, any>) {
@@ -130,6 +190,10 @@ export async function initPushNotifications(router?: Router<any, any>) {
     if (!resumeWatcherStarted) {
       resumeWatcherStarted = true;
       await App.addListener("resume", async () => {
+      void syncAppBadgeFromDb();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("karti:notification-received"));
+      }
       const permission = await PushNotifications.checkPermissions().catch(() => null);
       if (permission?.receive !== "granted") return;
       if (cachedDeviceToken) void saveToken(cachedDeviceToken);
@@ -165,6 +229,7 @@ export async function initPushNotifications(router?: Router<any, any>) {
         visibility: 1,
         vibration: true,
         sound: "default",
+        lights: true,
       });
     } catch {
       /* القناة قد تكون موجودة */
@@ -201,31 +266,38 @@ export async function initPushNotifications(router?: Router<any, any>) {
     });
 
     await PushNotifications.addListener("pushNotificationReceived", (notification) => {
-      if (!appActive) return; // في الخلفية يتكفّل النظام بالعرض
       const data = (notification?.data ?? {}) as Record<string, string>;
+      const badgeNum = Number(data.badge);
+      if (Number.isFinite(badgeNum) && badgeNum > 0) {
+        void setAppBadge(badgeNum);
+      } else {
+        void syncAppBadgeFromDb();
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("karti:notification-received"));
+      }
+      if (!appActive) return; // في الخلفية يتكفّل النظام بالعرض
       void showLocalNotification({
-        title: notification?.title ?? undefined,
+        title: notification?.title ?? data.title ?? undefined,
         body: notification?.body ?? data.body,
         path: data.path,
+        tag: data.tag,
+        notificationId: data.notification_id,
       });
     });
 
     // فتح الصفحة المناسبة عند الضغط على الإشعار
     await PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
-      const path = (action?.notification?.data as any)?.path as string | undefined;
-      if (!path || (!path.startsWith("/app") && path !== "/auth") || path.startsWith("//")) return;
-      try {
-        router?.navigate({ to: path as any });
-      } catch {
-        window.location.assign(path);
-      }
+      const data = (action?.notification?.data ?? {}) as Record<string, string | undefined>;
+      void handleNotificationOpen(router, data.path, data.notification_id);
     });
 
     const { LocalNotifications } = await import("@capacitor/local-notifications");
     await LocalNotifications.addListener("localNotificationActionPerformed", (action) => {
-      const path: unknown = action.notification.extra?.path;
-      if (typeof path !== "string" || (!path.startsWith("/app") && path !== "/auth") || path.startsWith("//")) return;
-      void router?.navigate({ to: path as any });
+      const extra = (action.notification.extra ?? {}) as Record<string, unknown>;
+      const path = typeof extra.path === "string" ? extra.path : undefined;
+      const notificationId = typeof extra.notificationId === "string" ? extra.notificationId : undefined;
+      void handleNotificationOpen(router, path, notificationId);
     });
 
     await PushNotifications.register();

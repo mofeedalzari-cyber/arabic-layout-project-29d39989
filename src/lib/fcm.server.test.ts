@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import { equal } from "node:assert/strict";
-import { getFcmProjectId, isStaleFcmError } from "./fcm.server";
+import { buildFcmMessage, getFcmProjectId, isStaleFcmError } from "./fcm.server";
 
 describe("isStaleFcmError", () => {
   test("رمز لم يعد مسجلًا في Firebase يُحذف", () => {
@@ -21,6 +21,30 @@ describe("isStaleFcmError", () => {
   });
   test("رمز غير مسجل مثبت بتفاصيل FCM فقط", () => {
     equal(isStaleFcmError(404, '{"error":{"status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}'), true);
+  });
+});
+
+describe("buildFcmMessage", () => {
+  test("يبني رسالة FCM عالية الأولوية مع العدّاد الحقيقي وإعدادات شاشة القفل والصوت والاهتزاز", () => {
+    const msg = buildFcmMessage("test-token", {
+      title: "طلب سحب جديد",
+      body: "مندوب · باقة 100",
+      path: "/app/requests",
+      tag: "req-1",
+      badgeCount: 5,
+      notificationId: "notif-123",
+    });
+    equal(msg.message.android.priority, "HIGH");
+    equal(msg.message.android.notification.channel_id, "karti_requests");
+    equal(msg.message.android.notification.notification_count, 5);
+    equal(msg.message.android.notification.visibility, "PUBLIC");
+    equal(msg.message.android.notification.default_sound, true);
+    equal(msg.message.android.notification.default_vibrate_timings, true);
+    equal(msg.message.android.notification.tag, "req-1");
+    equal(msg.message.apns.payload.aps.badge, 5);
+    equal(msg.message.data.badge, "5");
+    equal(msg.message.data.path, "/app/requests");
+    equal(msg.message.data.notification_id, "notif-123");
   });
 });
 

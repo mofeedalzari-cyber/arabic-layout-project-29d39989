@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { cleanPhoneLike } from "@/lib/format";
 import { ensureNotificationPermission, systemNotify } from "@/lib/system-notify";
+import { isNativePushRegistered } from "@/lib/push-notifications";
 
 /**
  * تنبيهات صوتية + إشعارات فورية:
@@ -80,6 +81,30 @@ export function useRequestNotifications() {
     void ensureNotificationPermission();
   }, [userId]);
 
+  // تحديث فوري لسجل الإشعارات وعداد الأيقونة عند وصول أو قراءة أي إشعار
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(`user-notifications-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "user_notifications",
+          filter: `user_id=eq.${userId}`,
+        },
+        () => {
+          qc.invalidateQueries({ queryKey: ["user-notifications"] });
+          qc.invalidateQueries({ queryKey: ["notifications-count"] });
+        },
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, qc]);
+
   // Admin: طلبات جديدة
   useEffect(() => {
     if (role !== "admin" || !networkId) return;
@@ -107,13 +132,15 @@ export function useRequestNotifications() {
           playTone("new");
           void nativeVibrate();
 
-          void systemNotify({
-            title: "طلب سحب جديد",
-            body: `${agent} · ${pkg} · الكمية: ${qty}`,
-            largeBody: `طلب سحب كروت جديد من ${agent}\nالباقة: ${pkg}\nالكمية: ${qty}`,
-            path: "/app/requests",
-            tag: `req-${id}`,
-          });
+          if (!isNativePushRegistered()) {
+            void systemNotify({
+              title: "طلب سحب جديد",
+              body: `${agent} · ${pkg} · الكمية: ${qty}`,
+              largeBody: `طلب سحب كروت جديد من ${agent}\nالباقة: ${pkg}\nالكمية: ${qty}`,
+              path: "/app/requests",
+              tag: `req-${id}`,
+            });
+          }
 
           toast.success(`طلب سحب جديد — ${agent}`, {
             description: `${pkg} · الكمية: ${qty}`,
@@ -126,6 +153,8 @@ export function useRequestNotifications() {
 
           qc.invalidateQueries({ queryKey: ["card-requests"] });
           qc.invalidateQueries({ queryKey: ["requests"] });
+          qc.invalidateQueries({ queryKey: ["user-notifications"] });
+          qc.invalidateQueries({ queryKey: ["notifications-count"] });
         },
       )
       .subscribe();
@@ -159,13 +188,15 @@ export function useRequestNotifications() {
           void nativeVibrate();
 
           const joinAgent = row?.agent_full_name || cleanPhoneLike(row?.agent_username) || "مندوب";
-          void systemNotify({
-            title: "طلب انضمام جديد",
-            body: joinAgent,
-            largeBody: `طلب انضمام مندوب جديد: ${joinAgent}`,
-            path: "/app/join-requests",
-            tag: `join-${id}`,
-          });
+          if (!isNativePushRegistered()) {
+            void systemNotify({
+              title: "طلب انضمام جديد",
+              body: joinAgent,
+              largeBody: `طلب انضمام مندوب جديد: ${joinAgent}`,
+              path: "/app/join-requests",
+              tag: `join-${id}`,
+            });
+          }
 
           toast.success("طلب انضمام جديد 👤", {
             description: row?.agent_full_name || cleanPhoneLike(row?.agent_username) || "مندوب",
@@ -174,6 +205,8 @@ export function useRequestNotifications() {
           });
 
           qc.invalidateQueries({ queryKey: ["join-requests"] });
+          qc.invalidateQueries({ queryKey: ["user-notifications"] });
+          qc.invalidateQueries({ queryKey: ["notifications-count"] });
         },
       )
       .subscribe();
@@ -212,13 +245,15 @@ export function useRequestNotifications() {
           playTone("approve");
           void nativeVibrate([80, 40, 80]);
 
-          void systemNotify({
-            title: "عملية بيع جديدة",
-            body: `${agent} · ${desc}`,
-            largeBody: `عملية بيع جديدة من ${agent}\nالباقة: ${pkg}\nالمبلغ: ${price || "—"}\nالزبون: ${buyer || "—"}`,
-            path: `/app/sales?sale=${id}`,
-            tag: `sale-${id}`,
-          });
+          if (!isNativePushRegistered()) {
+            void systemNotify({
+              title: "عملية بيع جديدة",
+              body: `${agent} · ${desc}`,
+              largeBody: `عملية بيع جديدة من ${agent}\nالباقة: ${pkg}\nالمبلغ: ${price || "—"}\nالزبون: ${buyer || "—"}`,
+              path: `/app/sales?sale=${id}`,
+              tag: `sale-${id}`,
+            });
+          }
 
           toast.success(`عملية بيع جديدة — ${agent}`, {
             description: desc,
@@ -231,6 +266,7 @@ export function useRequestNotifications() {
 
           qc.invalidateQueries({ queryKey: ["sales"] });
           qc.invalidateQueries({ queryKey: ["dash-sales-all"] });
+          qc.invalidateQueries({ queryKey: ["user-notifications"] });
         },
       )
       .subscribe();
@@ -269,13 +305,15 @@ export function useRequestNotifications() {
           if (status === "APPROVED") {
             playTone("approve");
             void nativeVibrate([80, 40, 80]);
-            void systemNotify({
-              title: "تم قبول طلبك ✅",
-              body: `${pkg} · الكمية: ${qty}`,
-              largeBody: `تم قبول طلب سحب الكروت ✅\nالباقة: ${pkg}\nالكمية: ${qty}`,
-              path: "/app/cabin",
-              tag: `dec-${id}`,
-            });
+            if (!isNativePushRegistered()) {
+              void systemNotify({
+                title: "تم قبول طلبك ✅",
+                body: `${pkg} · الكمية: ${qty}`,
+                largeBody: `تم قبول طلب سحب الكروت ✅\nالباقة: ${pkg}\nالكمية: ${qty}`,
+                path: "/app/cabin",
+                tag: `dec-${id}`,
+              });
+            }
             toast.success("تم قبول طلبك ✅", {
               description: `${pkg} · الكمية: ${qty}`,
               duration: 2500,
@@ -285,13 +323,15 @@ export function useRequestNotifications() {
             playTone("reject");
             void nativeVibrate([200, 80, 200]);
             const rejectBody = row?.reject_reason ? `السبب: ${row.reject_reason}` : `${pkg} · الكمية: ${qty}`;
-            void systemNotify({
-              title: "تم رفض طلبك ❌",
-              body: rejectBody,
-              largeBody: `تم رفض طلب سحب الكروت ❌\n${rejectBody}`,
-              path: "/app/requests",
-              tag: `dec-${id}`,
-            });
+            if (!isNativePushRegistered()) {
+              void systemNotify({
+                title: "تم رفض طلبك ❌",
+                body: rejectBody,
+                largeBody: `تم رفض طلب سحب الكروت ❌\n${rejectBody}`,
+                path: "/app/requests",
+                tag: `dec-${id}`,
+              });
+            }
             toast.error("تم رفض طلبك ❌", {
               description: row?.reject_reason
                 ? `السبب: ${row.reject_reason}`
@@ -304,6 +344,7 @@ export function useRequestNotifications() {
           qc.invalidateQueries({ queryKey: ["card-requests"] });
           qc.invalidateQueries({ queryKey: ["requests"] });
           qc.invalidateQueries({ queryKey: ["agent-cabin"] });
+          qc.invalidateQueries({ queryKey: ["user-notifications"] });
         },
       )
       .subscribe();
@@ -339,15 +380,18 @@ export function useRequestNotifications() {
           playTone("new");
           void nativeVibrate();
 
-          void systemNotify({
-            title,
-            body,
-            largeBody: body,
-            path: "/app",
-            tag: `ann-${id}`,
-          });
+          if (!isNativePushRegistered()) {
+            void systemNotify({
+              title,
+              body,
+              largeBody: body,
+              path: "/app",
+              tag: `ann-${id}`,
+            });
+          }
 
           toast.info(title, { description: body, duration: 6000 });
+          qc.invalidateQueries({ queryKey: ["user-notifications"] });
         },
       )
       .subscribe();
@@ -404,15 +448,18 @@ export function useRequestNotifications() {
           const agent = row.agent_full_name || cleanPhoneLike(row.agent_username) || "مندوب";
           playTone("new");
           void nativeVibrate();
-          void systemNotify({
-            title: "طلب سحب جديد",
-            body: `${agent} · ${row.package_name ?? "باقة"} · الكمية: ${row.quantity ?? ""}`,
-            largeBody: `طلب سحب كروت جديد من ${agent}\nالباقة: ${row.package_name ?? "باقة"}\nالكمية: ${row.quantity ?? ""}`,
-            path: "/app/requests",
-            tag: `req-${row.id}`,
-          });
+          if (!isNativePushRegistered()) {
+            void systemNotify({
+              title: "طلب سحب جديد",
+              body: `${agent} · ${row.package_name ?? "باقة"} · الكمية: ${row.quantity ?? ""}`,
+              largeBody: `طلب سحب كروت جديد من ${agent}\nالباقة: ${row.package_name ?? "باقة"}\nالكمية: ${row.quantity ?? ""}`,
+              path: "/app/requests",
+              tag: `req-${row.id}`,
+            });
+          }
           qc.invalidateQueries({ queryKey: ["card-requests"] });
           qc.invalidateQueries({ queryKey: ["requests"] });
+          qc.invalidateQueries({ queryKey: ["user-notifications"] });
         }
 
         for (const row of (joins.data ?? []) as any[]) {
@@ -421,14 +468,17 @@ export function useRequestNotifications() {
           const agent = row.agent_full_name || cleanPhoneLike(row.agent_username) || "مندوب";
           playTone("new");
           void nativeVibrate();
-          void systemNotify({
-            title: "طلب انضمام جديد",
-            body: agent,
-            largeBody: `طلب انضمام مندوب جديد: ${agent}`,
-            path: "/app/join-requests",
-            tag: `join-${row.id}`,
-          });
+          if (!isNativePushRegistered()) {
+            void systemNotify({
+              title: "طلب انضمام جديد",
+              body: agent,
+              largeBody: `طلب انضمام مندوب جديد: ${agent}`,
+              path: "/app/join-requests",
+              tag: `join-${row.id}`,
+            });
+          }
           qc.invalidateQueries({ queryKey: ["join-requests"] });
+          qc.invalidateQueries({ queryKey: ["user-notifications"] });
         }
 
         for (const row of (sls.data ?? []) as any[]) {
@@ -439,14 +489,17 @@ export function useRequestNotifications() {
           const desc = [row.package_name, price, row.buyer_name].filter(Boolean).join(" · ");
           playTone("approve");
           void nativeVibrate([80, 40, 80]);
-          void systemNotify({
-            title: "عملية بيع جديدة",
-            body: `${agent} · ${desc}`,
-            largeBody: `عملية بيع جديدة من ${agent}\nالباقة: ${row.package_name ?? "—"}\nالمبلغ: ${price || "—"}\nالزبون: ${row.buyer_name || "—"}`,
-            path: `/app/sales?sale=${row.id}`,
-            tag: `sale-${row.id}`,
-          });
+          if (!isNativePushRegistered()) {
+            void systemNotify({
+              title: "عملية بيع جديدة",
+              body: `${agent} · ${desc}`,
+              largeBody: `عملية بيع جديدة من ${agent}\nالباقة: ${row.package_name ?? "—"}\nالمبلغ: ${price || "—"}\nالزبون: ${row.buyer_name || "—"}`,
+              path: `/app/sales?sale=${row.id}`,
+              tag: `sale-${row.id}`,
+            });
+          }
           qc.invalidateQueries({ queryKey: ["sales"] });
+          qc.invalidateQueries({ queryKey: ["user-notifications"] });
         }
       } catch {
         /* ignore */

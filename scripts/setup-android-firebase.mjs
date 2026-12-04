@@ -178,7 +178,7 @@ function ensureAppGradle() {
   if (/dependencies\s*\{/.test(source)) {
     source = source.replace(
       /(dependencies\s*\{)/,
-      `$1\n    implementation 'com.google.firebase:firebase-messaging:24.10.1'`,
+      `$1\n    implementation 'com.google.firebase:firebase-messaging:24.1.0'`,
     );
     write(appGradlePath, source);
     ok("أُضيفت مكتبة firebase-messaging إلى android/app/build.gradle.");
@@ -193,12 +193,25 @@ function ensureManifest(config, appUrl) {
   let manifest = read(manifestPath);
   const before = manifest;
 
-  const permission = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />';
-  if (!manifest.includes("android.permission.POST_NOTIFICATIONS")) {
-    manifest = manifest.replace(/<application\b/, `${permission}\n\n    <application`);
-    ok("أُضيف إذن POST_NOTIFICATIONS إلى AndroidManifest.xml.");
+  const requiredPermissions = [
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.VIBRATE",
+    "android.permission.WAKE_LOCK",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "com.sec.android.provider.badge.permission.READ",
+    "com.sec.android.provider.badge.permission.WRITE",
+    "com.huawei.android.launcher.permission.CHANGE_BADGE",
+    "com.sonyericsson.home.permission.BROADCAST_BADGE",
+  ];
+  const missingPermissions = requiredPermissions.filter((p) => !manifest.includes(p));
+  if (missingPermissions.length > 0) {
+    const block = missingPermissions
+      .map((p) => `    <uses-permission android:name="${p}" />`)
+      .join("\n");
+    manifest = manifest.replace(/<application\b/, `${block}\n\n    <application`);
+    ok(`أُضيفت أذونات الإشعارات والعدّاد (${missingPermissions.length}) إلى AndroidManifest.xml.`);
   } else {
-    ok("إذن POST_NOTIFICATIONS موجود مسبقًا.");
+    ok("جميع أذونات الإشعارات والعدّاد موجودة مسبقًا.");
   }
 
   const channelMeta = `<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="${NOTIFICATION_CHANNEL}" />`;
@@ -207,6 +220,12 @@ function ensureManifest(config, appUrl) {
     ok(`أُضيفت قناة الإشعارات الافتراضية "${NOTIFICATION_CHANNEL}" إلى AndroidManifest.xml.`);
   } else {
     ok("قناة الإشعارات الافتراضية مضبوطة مسبقًا.");
+  }
+
+  const iconMeta = `<meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@mipmap/ic_launcher" />`;
+  if (!manifest.includes("com.google.firebase.messaging.default_notification_icon")) {
+    manifest = manifest.replace(/<application\b[^>]*>/, (tag) => `${tag}\n        ${iconMeta}`);
+    ok("أُضيفت أيقونة الإشعار الافتراضية إلى AndroidManifest.xml.");
   }
 
   const host = appUrl ? new URL(appUrl).hostname : "";
@@ -232,6 +251,68 @@ function ensureManifest(config, appUrl) {
   if (manifest !== before) write(manifestPath, manifest);
 }
 
+// ---------------------------------------------------------------- native notification channel
+
+function ensureMainActivityChannel(packageName) {
+  const pkgPath = join(appDir, "src", "main", "java", ...packageName.split("."), "MainActivity.java");
+  if (!existsSync(pkgPath)) {
+    note("لم أجد MainActivity.java — تخطيت إنشاء القناة الأصلية.");
+    return;
+  }
+  let src = read(pkgPath);
+  if (src.includes("createKartiNotificationChannel")) {
+    ok("قناة الإشعارات الأصلية مضبوطة مسبقًا في MainActivity.java.");
+    return;
+  }
+  const imports = [
+    "import android.app.Notification;",
+    "import android.app.NotificationChannel;",
+    "import android.app.NotificationManager;",
+    "import android.os.Build;",
+    "import android.os.Bundle;",
+  ].filter((imp) => !src.includes(imp));
+  if (imports.length > 0) {
+    src = src.replace(/(package\s+[^;]+;)/, `$1\n\n${imports.join("\n")}`);
+  }
+  const methodCode = `
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        createKartiNotificationChannel();
+    }
+
+    private void createKartiNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                "${NOTIFICATION_CHANNEL}",
+                "طلبات وإشعارات كرتي",
+                NotificationManager.IMPORTANCE_HIGH
+            );
+            channel.setDescription("إشعارات طلبات سحب الكروت والمبيعات والموافقات");
+            channel.enableVibration(true);
+            channel.enableLights(true);
+            channel.setShowBadge(true);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) {
+                manager.createNotificationChannel(channel);
+            }
+        }
+    }
+`;
+  if (src.includes("public void onCreate(")) {
+    src = src.replace(
+      /super\.onCreate\(savedInstanceState\);/,
+      "super.onCreate(savedInstanceState);\n        createKartiNotificationChannel();",
+    );
+    src = src.replace(/\}\s*$/, `\n    private void createKartiNotificationChannel() {\n        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {\n            NotificationChannel channel = new NotificationChannel("${NOTIFICATION_CHANNEL}", "طلبات وإشعارات كرتي", NotificationManager.IMPORTANCE_HIGH);\n            channel.setDescription("إشعارات طلبات سحب الكروت والمبيعات والموافقات");\n            channel.enableVibration(true);\n            channel.enableLights(true);\n            channel.setShowBadge(true);\n            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);\n            NotificationManager manager = getSystemService(NotificationManager.class);\n            if (manager != null) manager.createNotificationChannel(channel);\n        }\n    }\n}\n`);
+  } else {
+    src = src.replace(/\}\s*$/, `${methodCode}\n}\n`);
+  }
+  write(pkgPath, src);
+  ok(`أُنشئت قناة الإشعارات الأصلية "${NOTIFICATION_CHANNEL}" مع دعم العدّاد وشاشة القفل في MainActivity.java.`);
+}
+
 // ---------------------------------------------------------------- run
 
 function main() {
@@ -246,6 +327,7 @@ function main() {
   ensureRootGradle();
   ensureAppGradle();
   ensureManifest(config, readCapacitorAppUrl());
+  ensureMainActivityChannel(config.packageName);
 
   console.log("اكتمل تجهيز Firebase لإشعارات Android.");
 }

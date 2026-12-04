@@ -811,6 +811,67 @@ export type Database = {
           },
         ]
       }
+      user_notifications: {
+        Row: {
+          body: string
+          created_at: string
+          dedupe_key: string | null
+          id: string
+          is_read: boolean
+          kind: string
+          network_id: string | null
+          path: string
+          read_at: string | null
+          tag: string | null
+          title: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string
+          created_at?: string
+          dedupe_key?: string | null
+          id?: string
+          is_read?: boolean
+          kind: string
+          network_id?: string | null
+          path?: string
+          read_at?: string | null
+          tag?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          dedupe_key?: string | null
+          id?: string
+          is_read?: boolean
+          kind?: string
+          network_id?: string | null
+          path?: string
+          read_at?: string | null
+          tag?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_notifications_network_id_fkey"
+            columns: ["network_id"]
+            isOneToOne: false
+            referencedRelation: "networks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_notifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_orders: {
         Row: {
           approved_at: string | null
@@ -1175,6 +1236,13 @@ export type Database = {
           username: string
         }[]
       }
+      agent_push_targets: {
+        Args: { _agent_id: string }
+        Returns: {
+          token: string
+          user_id: string
+        }[]
+      }
       agent_push_tokens: {
         Args: { _agent_id: string }
         Returns: {
@@ -1241,6 +1309,10 @@ export type Database = {
         Args: { _ok: boolean; _phone: string }
         Returns: number
       }
+      mark_notifications_read: {
+        Args: { _ids?: string[]; _path?: string }
+        Returns: number
+      }
       my_orders: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1259,10 +1331,24 @@ export type Database = {
         }[]
       }
       my_owned_network_id: { Args: Record<PropertyKey, never>; Returns: string }
+      network_admin_push_targets: {
+        Args: { _network_id: string }
+        Returns: {
+          token: string
+          user_id: string
+        }[]
+      }
       network_admin_push_tokens: {
         Args: { _network_id: string }
         Returns: {
           token: string
+        }[]
+      }
+      network_agent_push_targets: {
+        Args: { _network_id: string }
+        Returns: {
+          token: string
+          user_id: string
         }[]
       }
       network_agent_push_tokens: {

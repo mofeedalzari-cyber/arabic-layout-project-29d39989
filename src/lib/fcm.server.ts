@@ -17,6 +17,53 @@ export type FcmResult = {
   error?: string;
 };
 
+export type FcmPayload = {
+  title: string;
+  body: string;
+  path?: string;
+  tag?: string;
+  badgeCount?: number;
+  notificationId?: string;
+};
+
+export function buildFcmMessage(token: string, payload: FcmPayload, validateOnly = false) {
+  const badge = Math.max(1, Math.min(999, Math.floor(payload.badgeCount ?? 1)));
+  const tag = payload.tag ?? "karti";
+  return {
+    ...(validateOnly ? { validate_only: true } : {}),
+    message: {
+      token,
+      notification: { title: payload.title, body: payload.body },
+      data: {
+        path: payload.path ?? "/app",
+        tag,
+        body: payload.body,
+        title: payload.title,
+        badge: String(badge),
+        ...(payload.notificationId ? { notification_id: payload.notificationId } : {}),
+      },
+      android: {
+        priority: "HIGH",
+        ttl: "86400s",
+        notification: {
+          channel_id: "karti_requests",
+          tag,
+          default_sound: true,
+          default_vibrate_timings: true,
+          default_light_settings: true,
+          notification_priority: "PRIORITY_MAX",
+          visibility: "PUBLIC",
+          notification_count: badge,
+        },
+      },
+      apns: {
+        headers: { "apns-priority": "10" },
+        payload: { aps: { badge, sound: "default" } },
+      },
+    },
+  };
+}
+
 function b64url(input: ArrayBuffer | string): string {
   const bytes =
     typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
@@ -136,7 +183,7 @@ async function deleteStaleTokens(tokens: string[]): Promise<number> {
 
 export async function sendFcmToTokens(
   tokens: string[],
-  payload: { title: string; body: string; path?: string; tag?: string },
+  payload: FcmPayload,
   options: { validateOnly?: boolean } = {},
 ): Promise<FcmResult> {
   const unique = Array.from(new Set(tokens.filter(Boolean)));
@@ -172,31 +219,7 @@ export async function sendFcmToTokens(
             authorization: `Bearer ${accessToken}`,
             "content-type": "application/json",
           },
-          body: JSON.stringify({
-            ...(options.validateOnly ? { validate_only: true } : {}),
-            message: {
-              token,
-              notification: { title: payload.title, body: payload.body },
-              data: {
-                path: payload.path ?? "/app",
-                tag: payload.tag ?? "karti",
-                body: payload.body,
-                title: payload.title,
-              },
-              android: {
-                priority: "HIGH",
-                notification: {
-                  channel_id: "karti_requests",
-                  sound: "default",
-                  default_vibrate_timings: true,
-                  notification_priority: "PRIORITY_MAX",
-                  // نقطة/عدّاد على أيقونة التطبيق في الشاشة الرئيسية
-                  notification_count: 1,
-                },
-              },
-              apns: { payload: { aps: { badge: 1, sound: "default" } } },
-            },
-          }),
+          body: JSON.stringify(buildFcmMessage(token, payload, !!options.validateOnly)),
         });
 
         if (res.ok) {

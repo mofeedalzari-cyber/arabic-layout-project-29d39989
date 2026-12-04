@@ -30,13 +30,15 @@ export async function setAppBadge(count: number) {
   try {
     if (isNative()) {
       const Badge = await nativeBadge();
-      if (n > 0) await Badge.set({ count: n });
+      const support = await Badge.isSupported().catch(() => ({ isSupported: true }));
+      if (support?.isSupported === false) return;
+      if (n > 0) await Badge.set({ count: Math.min(n, 999) });
       else await Badge.clear();
       return;
     }
     const nav = navigator as any;
     if (typeof nav?.setAppBadge === "function") {
-      if (n > 0) await nav.setAppBadge(n);
+      if (n > 0) await nav.setAppBadge(Math.min(n, 999));
       else await nav.clearAppBadge?.();
     }
   } catch {
@@ -47,4 +49,28 @@ export async function setAppBadge(count: number) {
 /** يزيل الشارة تمامًا. */
 export async function clearAppBadge() {
   await setAppBadge(0);
+}
+
+/** يزامن عدّاد الأيقونة مباشرةً من عدد الإشعارات غير المقروءة في قاعدة البيانات. */
+export async function syncAppBadgeFromDb(): Promise<number> {
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data: sessionData } = await supabase.auth.getSession();
+    const uid = sessionData.session?.user?.id;
+    if (!uid) {
+      await clearAppBadge();
+      return 0;
+    }
+    const { count, error } = await supabase
+      .from("user_notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", uid)
+      .eq("is_read", false);
+    if (error) return 0;
+    const unread = count ?? 0;
+    await setAppBadge(unread);
+    return unread;
+  } catch {
+    return 0;
+  }
 }

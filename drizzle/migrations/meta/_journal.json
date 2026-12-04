@@ -78,6 +78,13 @@
       "when": 1796334437805,
       "tag": "0010_push_tokens_include_network_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796412348111,
+      "tag": "0011_user_notifications_and_badge_counts",
+      "breakpoints": true
     }
   ]
 }
