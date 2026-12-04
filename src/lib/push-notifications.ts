@@ -6,6 +6,7 @@
 // يفشل register() ويظهر ذلك في getPushDiagnostics().
 
 import type { Router } from "@tanstack/react-router";
+import type { PluginListenerHandle } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
 import { persistPushToken } from "./push-token-registration";
 
@@ -121,6 +122,7 @@ export async function initPushNotifications(router?: Router<any, any>) {
   });
   }
 
+  const attemptListeners: PluginListenerHandle[] = [];
   try {
     const { PushNotifications } = await import("@capacitor/push-notifications");
 
@@ -128,18 +130,22 @@ export async function initPushNotifications(router?: Router<any, any>) {
     // the first permission request was denied.
     const { App } = await import("@capacitor/app");
     if (!resumeWatcherStarted) {
-      resumeWatcherStarted = true;
       await App.addListener("resume", async () => {
       const permission = await PushNotifications.checkPermissions().catch(() => null);
       if (permission?.receive !== "granted") return;
       if (cachedDeviceToken) void saveToken(cachedDeviceToken);
-      if (state.phase === "permission-denied") {
+      if (state.phase === "permission-denied" || state.phase === "failed") {
         started = false;
         void initPushNotifications(router);
         return;
       }
-      PushNotifications.register().catch(() => {});
+      if (state.phase === "registered" || state.phase === "registration-error") {
+        PushNotifications.register().catch(() => {
+          state = { ...state, phase: "registration-error", message: "تعذّر تجديد تسجيل الإشعارات؛ أعد فتح التطبيق." };
+        });
+      }
       });
+      resumeWatcherStarted = true;
     }
 
     let perm = await PushNotifications.checkPermissions();
@@ -175,22 +181,22 @@ export async function initPushNotifications(router?: Router<any, any>) {
     try {
       const { App } = await import("@capacitor/app");
       appActive = (await App.getState()).isActive;
-      void App.addListener("appStateChange", ({ isActive }) => {
+      attemptListeners.push(await App.addListener("appStateChange", ({ isActive }) => {
         appActive = isActive;
-      });
+      }));
     } catch {
       /* متابعة بدون تتبع الحالة */
     }
 
-    await PushNotifications.addListener("registration", (t) => {
+    attemptListeners.push(await PushNotifications.addListener("registration", (t) => {
       if (t?.value) {
         cachedDeviceToken = t.value;
         state = { ...state, phase: "registered", message: "رمز الجهاز جاهز." };
         void saveToken(t.value);
       }
-    });
+    }));
 
-    await PushNotifications.addListener("registrationError", () => {
+    attemptListeners.push(await PushNotifications.addListener("registrationError", () => {
       state = {
         ...state,
         phase: "registration-error",
@@ -198,20 +204,20 @@ export async function initPushNotifications(router?: Router<any, any>) {
           "تعذّر تسجيل الجهاز في Firebase. تأكد من وجود android/app/google-services.json",
       };
       console.warn("push registration failed");
-    });
+    }));
 
-    await PushNotifications.addListener("pushNotificationReceived", (notification) => {
+    attemptListeners.push(await PushNotifications.addListener("pushNotificationReceived", (notification) => {
       if (!appActive) return; // في الخلفية يتكفّل النظام بالعرض
       const data = (notification?.data ?? {}) as Record<string, string>;
       void showLocalNotification({
-        title: notification?.title ?? undefined,
+        title: notification?.title ?? data.title,
         body: notification?.body ?? data.body,
         path: data.path,
       });
-    });
+    }));
 
     // فتح الصفحة المناسبة عند الضغط على الإشعار
-    await PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
+    attemptListeners.push(await PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
       const path = (action?.notification?.data as any)?.path as string | undefined;
       if (!path || (!path.startsWith("/app") && path !== "/auth") || path.startsWith("//")) return;
       try {
@@ -219,18 +225,19 @@ export async function initPushNotifications(router?: Router<any, any>) {
       } catch {
         window.location.assign(path);
       }
-    });
+    }));
 
     const { LocalNotifications } = await import("@capacitor/local-notifications");
-    await LocalNotifications.addListener("localNotificationActionPerformed", (action) => {
+    attemptListeners.push(await LocalNotifications.addListener("localNotificationActionPerformed", (action) => {
       const path: unknown = action.notification.extra?.path;
       if (typeof path !== "string" || (!path.startsWith("/app") && path !== "/auth") || path.startsWith("//")) return;
       void router?.navigate({ to: path as any });
-    });
+    }));
 
     await PushNotifications.register();
 
   } catch (error) {
+    await Promise.allSettled(attemptListeners.map((listener) => listener.remove()));
     state = {
       ...state,
       phase: "failed",

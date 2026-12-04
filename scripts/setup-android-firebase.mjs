@@ -32,7 +32,7 @@ const firebaseTarget = join(appDir, "google-services.json");
 
 const NOTIFICATION_CHANNEL = "karti_requests";
 const GOOGLE_SERVICES_PLUGIN = "com.google.gms.google-services";
-const GOOGLE_SERVICES_VERSION = "4.4.2";
+const GOOGLE_SERVICES_VERSION = "4.4.4";
 
 function read(path) {
   return readFileSync(path, "utf8");
@@ -84,15 +84,28 @@ function loadFirebaseConfig() {
   }
 
   const projectId = config?.project_info?.project_id;
-  const client = (config?.client ?? []).find((c) => c?.android_client_info?.package_name);
-  if (!projectId || !client) {
-    fail("ملف google-services.json ناقص: لا يحتوي project_info.project_id أو عميل Android.");
+  const projectNumber = config?.project_info?.project_number;
+  const applicationId = readApplicationId();
+  if (!applicationId) fail("لم أجد applicationId في android/app/build.gradle.");
+
+  const client = (Array.isArray(config?.client) ? config.client : []).find(
+    (c) => c?.client_info?.android_client_info?.package_name === applicationId,
+  );
+  if (!projectId || !projectNumber || !client) {
+    fail("ملف google-services.json لا يحتوي بيانات المشروع أو عميل Android المطابق للحزمة " + applicationId);
   }
 
   const appId = client.client_info?.mobilesdk_app_id;
-  if (!appId) fail("ملف google-services.json ناقص: لا يحتوي mobilesdk_app_id لعميل Android.");
+  if (!appId || !appId.startsWith("1:" + projectNumber + ":android:")) {
+    fail("معرّف تطبيق Firebase لا يطابق رقم المشروع أو منصة Android.");
+  }
 
-  return { projectId, packageName: client.android_client_info.package_name, appId };
+  const expectedProjectId = process.env.FIREBASE_PROJECT_ID?.trim();
+  if (expectedProjectId && expectedProjectId !== projectId) {
+    fail("مشروع Firebase الخاص بالأندرويد لا يطابق FIREBASE_PROJECT_ID المتوقع.");
+  }
+
+  return { projectId, packageName: applicationId, appId };
 }
 
 function installGoogleServicesJson(config) {
@@ -132,7 +145,7 @@ function ensureRootGradle() {
     return;
   }
   let source = read(rootGradlePath);
-  if (source.includes(GOOGLE_SERVICES_PLUGIN)) {
+  if (source.includes(GOOGLE_SERVICES_PLUGIN) || source.includes("com.google.gms:google-services:")) {
     ok("إضافة google-services مذكورة في build.gradle للجذر.");
     return;
   }
@@ -170,19 +183,7 @@ function ensureAppGradle() {
     ok("إضافة google-services مفعّلة في android/app/build.gradle.");
   }
 
-  source = read(appGradlePath);
-  if (/com\.google\.firebase:firebase-messaging/.test(source)) {
-    ok("مكتبة firebase-messaging مذكورة في android/app/build.gradle.");
-    return;
-  }
-  if (/dependencies\s*\{/.test(source)) {
-    source = source.replace(
-      /(dependencies\s*\{)/,
-      `$1\n    implementation 'com.google.firebase:firebase-messaging:24.10.1'`,
-    );
-    write(appGradlePath, source);
-    ok("أُضيفت مكتبة firebase-messaging إلى android/app/build.gradle.");
-  }
+  // Capacitor Push Notifications supplies firebase-messaging; do not pin another version here.
 }
 
 // ---------------------------------------------------------------- manifest
@@ -241,8 +242,8 @@ function main() {
   }
 
   const config = loadFirebaseConfig();
-  installGoogleServicesJson(config);
   checkPackageName(config);
+  installGoogleServicesJson(config);
   ensureRootGradle();
   ensureAppGradle();
   ensureManifest(config, readCapacitorAppUrl());

@@ -1,0 +1,83 @@
+name: Build Karti (no deployment)
+on:
+  push:
+    branches: [fix/firebase-android-config]
+    paths:
+      - '.github/workflows/karti-build.yml'
+      - 'src/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'vite.config.ts'
+      - 'capacitor.config.ts'
+      - 'wrangler.jsonc'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cloudflare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: node --test scripts/setup-android-firebase.test.mjs
+      - run: bun run build:cloudflare
+      - name: Verify Worker output
+        run: |
+          test -f .output/server/index.mjs
+          test -d .output/public
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karti-cloudflare-build
+          path: .output/
+          include-hidden-files: true
+          if-no-files-found: error
+  android:
+    needs: cloudflare
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_PROJECT_ID: karti-network-2026
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Restore Android Firebase client configuration
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          mkdir -p resources/firebase
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Set the GOOGLE_SERVICES_JSON repository secret to the Android client configuration (not a service account)."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > resources/firebase/google-services.json
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: karti-cloudflare-build
+          path: .output
+      - run: bunx cap add android
+      - run: bunx cap sync android
+      - run: node scripts/ensure-capacitor-contacts.mjs
+      - run: node scripts/setup-android-firebase.mjs
+      - name: Build debug APK
+        working-directory: android
+        run: bash gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karti-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
