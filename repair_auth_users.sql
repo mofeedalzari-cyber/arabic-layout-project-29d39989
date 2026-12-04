@@ -5,8 +5,7 @@
 -- ما يفعله:
 --  1) ينشئ صفًّا في auth.users + auth.identities لكل صف في profiles لا يملك حساب مصادقة.
 --  2) البريد = <username>@wificards.local  (نفس ما يستخدمه التطبيق عند الدخول برقم الهاتف)
---  3) كلمة سر مؤقتة موحّدة لكل الحسابات: Mofeed@2026
---     ما عدا حساب مدير التطبيق 772622028 فكلمة سره: MOFEEDZARY7890#
+--  3) يولّد كلمة مرور عشوائية آمنة لكل حساب؛ يُعاد تعيينها لاحقًا عبر لوحة الإدارة.
 --  4) يوحّد أي بريد قديم بنطاق @karati.local إلى @wificards.local
 -- ============================================================
 
@@ -43,9 +42,7 @@ BEGIN
       CONTINUE; -- البريد مستخدم مسبقًا، تخطَّ
     END IF;
 
-    v_pwd := CASE WHEN r.phone = '772622028' OR r.username = 'u772622028'
-                  THEN 'MOFEEDZARY7890#'
-                  ELSE 'Mofeed@2026' END;
+    v_pwd := encode(extensions.gen_random_bytes(24), 'base64');
 
     INSERT INTO auth.users (
       instance_id, id, aud, role, email, encrypted_password,

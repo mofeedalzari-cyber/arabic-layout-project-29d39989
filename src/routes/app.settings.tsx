@@ -20,6 +20,7 @@ import {
   Upload,
   MessageCircle,
   Check,
+  KeyRound,
 } from "lucide-react";
 import { getWaApp, setWaApp, WA_APP_LABELS, type WaApp } from "@/lib/wa-open";
 import { useEffect, useRef, useState } from "react";
@@ -119,6 +120,7 @@ function SettingsPage() {
       </Card>
 
       <WhatsAppAppCard />
+      <ChangePasswordCard />
 
 
 
@@ -127,6 +129,77 @@ function SettingsPage() {
       {role === "agent" && <AgentBackupCard />}
       {role === "admin" && <DangerZone adminId={profile?.id} />}
     </>
+  );
+}
+
+function ChangePasswordCard() {
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  const changePwd = useMutation({
+    mutationFn: async () => {
+      const trimmed = newPassword.trim();
+      if (trimmed.length < 8) {
+        throw new Error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
+      }
+      if (trimmed.length > 128) {
+        throw new Error("كلمة المرور طويلة جدًا");
+      }
+      if (trimmed !== confirmPassword.trim()) {
+        throw new Error("كلمتا المرور غير متطابقتين");
+      }
+      const { error } = await supabase.auth.updateUser({ password: trimmed });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      setNewPassword("");
+      setConfirmPassword("");
+      toast.success("تم تحديث كلمة المرور بنجاح");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  return (
+    <Card className="card-elegant border-0 p-5 max-w-md mt-6 space-y-3">
+      <div className="flex items-center gap-2 font-semibold">
+        <KeyRound className="h-4 w-4 text-primary" /> تغيير كلمة المرور
+      </div>
+      <p className="text-xs text-muted-foreground">
+        اختر كلمة مرور قوية جديدة لحسابك (8 أحرف على الأقل).
+      </p>
+      <div className="space-y-2">
+        <Label className="text-xs">كلمة المرور الجديدة</Label>
+        <Input
+          type="password"
+          autoComplete="new-password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+          className="rounded-xl"
+          dir="ltr"
+          placeholder="••••••••"
+        />
+      </div>
+      <div className="space-y-2">
+        <Label className="text-xs">تأكيد كلمة المرور الجديدة</Label>
+        <Input
+          type="password"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          className="rounded-xl"
+          dir="ltr"
+          placeholder="••••••••"
+        />
+      </div>
+      <Button
+        type="button"
+        disabled={changePwd.isPending || !newPassword || !confirmPassword}
+        onClick={() => changePwd.mutate()}
+        className="w-full rounded-xl"
+      >
+        {changePwd.isPending ? "جارٍ التحديث..." : "تحديث كلمة المرور"}
+      </Button>
+    </Card>
   );
 }
 
