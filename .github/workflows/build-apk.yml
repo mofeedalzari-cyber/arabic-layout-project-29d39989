@@ -1,0 +1,77 @@
+name: Build Karti APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "رابط HTTPS المنشور الذي سيُفتح داخل التطبيق"
+        required: true
+        type: string
+      version_code:
+        description: "رقم إصدار صحيح أعلى من رقم النسخة المثبتة"
+        required: true
+        type: string
+      version_name:
+        description: "اسم الإصدار (مثل 1.0.2)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: karti-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      VITE_APP_URL: ${{ inputs.app_url }}
+      VITE_SITE_URL: ${{ inputs.app_url }}
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      ANDROID_VERSION_CODE: ${{ inputs.version_code }}
+      ANDROID_VERSION_NAME: ${{ inputs.version_name }}
+      ANDROID_CHECK_APP_URL: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Validate required build inputs
+        shell: bash
+        run: |
+          for name in VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY GOOGLE_SERVICES_JSON; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required build secret: $name"
+              exit 1
+            fi
+          done
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build APK
+        run: npm run build:apk
+      - name: Verify APK signature
+        run: "$ANDROID_HOME/build-tools/36.0.0/apksigner verify release-output/Karti-debug.apk"
+      - name: Downloadable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Karti-App-Debug
+          path: release-output/Karti-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove temporary Firebase build inputs
+        if: always()
+        run: rm -f resources/firebase/google-services.json android/app/google-services.json

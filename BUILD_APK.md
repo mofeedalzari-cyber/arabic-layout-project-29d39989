@@ -15,15 +15,42 @@
 
 ## 🔧 المتطلبات على جهازك (لمرة واحدة فقط)
 
-1. **Node.js 20+** — https://nodejs.org
-2. **JDK 17** — https://adoptium.net
+1. **Node.js 22+** — https://nodejs.org
+2. **JDK 21** — https://adoptium.net
 3. **Android Studio** (أحدث إصدار) — https://developer.android.com/studio
-   - داخل Android Studio: **SDK Manager** → ثبّت **Android SDK Platform 34** و **Android SDK Build-Tools**
+   - داخل Android Studio: **SDK Manager** → ثبّت **Android SDK Platform 36** و **Android SDK Build-Tools 36.0.0**، واضبط `ANDROID_HOME` و`JAVA_HOME`.
 4. **Git** — لتحميل المشروع من Lovable
 
 ---
 
 ## 🚀 خطوات البناء
+
+### المسار التلقائي المعتمد
+
+1. اضبط `VITE_APP_URL` على رابط HTTPS منشور يمكن فتحه من الهاتف؛ التطبيق يعتمد على هذا الموقع والخادم.
+2. ضع ملف Firebase المعتمد في `resources/firebase/google-services.json`، أو مرّر محتواه عبر متغير البناء `GOOGLE_SERVICES_JSON`. لا تستخدم ملف حساب خدمة Firebase داخل APK.
+3. نفّذ:
+
+```bash
+npm ci
+npm run build:apk
+```
+
+ينفّذ الأمر بناء الويب وتجهيز Capacitor وFirebase ثم Gradle؛ الناتج `release-output/Karti-debug.apk`. يمكن استخدام `build-android.cmd` أو `build-android.ps1` على Windows للنتيجة نفسها.
+
+`npm run prepare:android` يجهز Android فقط، ولا يشغّل بناء إنتاج ولا ينتج APK. لا تحذف مجلد Android الموجود؛ السكربت ينشئه فقط عندما يكون مفقودًا ويحافظ على التخصيصات والأيقونات الموجودة.
+
+### GitHub Actions
+
+في **Settings → Secrets and variables → Actions** تأكد من وجود الأسرار الثلاثة: `VITE_SUPABASE_URL` و`VITE_SUPABASE_PUBLISHABLE_KEY` و`GOOGLE_SERVICES_JSON` (محتوى ملف Android المعتمد). لا تضع حساب خدمة Firebase الخاص في هذه الأسرار الثلاثة.
+
+يمكن إضافة المتغير غير السري `FIREBASE_PROJECT_ID` باسم مشروع Firebase المعتمد ليوقف البناء عند اختلاف الملف عنه. هذا فحص إعداد، وليس اختبارًا لوصول Push من الخادم.
+
+افتح **Actions → Build Karti APK → Run workflow** وأدخل الرابط المنشور ورقم إصدار أعلى من النسخة المثبتة. تحصل على الملف من **Artifacts → Karti-App-Debug** بعد النجاح. المسار يثبت Node 22 وJava 21 وSDK 36، ويوقف البناء عند غياب الأسرار أو عدم توفر صفحة الدخول.
+
+**تحديث النسخة المثبتة:** APK التجريبي يستخدم توقيع debug؛ لا تفترض أنه يصلح كتحديث للنسخة المنشورة. للتحديث دون فقد البيانات، استخدم مفتاح التوقيع السابق في Android Studio، ورقم إصدار أعلى. بعد ضبط التوقيع يمكنك تشغيل `npm run build:apk:release`. يتوقف الأمر إذا كان الناتج unsigned بدل APK موقّع. لا تنشئ مفتاحًا جديدًا لنسخة مطلوب تحديثها بالمفتاح السابق، ولا ترفع ملفات keystore أو كلمات مرورها إلى Git.
+
+لتحديد رقم إصدار محليًا مرّر `ANDROID_VERSION_CODE` و`ANDROID_VERSION_NAME` في بيئة البناء؛ عند عدم تمريرهما يحتفظ السكربت بالرقم الحالي. يجب أن يكون الرقم الجديد أعلى من الرقم الموجود في المشروع، وعليك أيضًا التأكد أنه أعلى من النسخة المثبتة.
 
 ### 1) حمّل المشروع إلى جهازك
 اذهب في Lovable إلى **GitHub → Connect to GitHub** ثم استنسخ المستودع:
@@ -35,10 +62,11 @@ cd <اسم-المشروع>
 ### 2) ثبّت الحزم
 ```bash
 bun install
-# أو: npm install
+# أو: npm ci
 ```
 
 ### 3) أضف منصة Android (لمرة واحدة)
+يُنفّذ المسار التلقائي هذه الخطوة بعد تجهيز ملفات الويب؛ لا تنفذها قبل توفر `.output/public` عند استخدام المسار اليدوي.
 ```bash
 npx cap add android
 ```
@@ -99,7 +127,7 @@ npx cap open android
 
 ## 🔄 عند تحديث الموقع
 
-الموقع مربوط بـ **Render** مباشرة، لذلك أي تحديث تعمله في Lovable سيظهر تلقائياً داخل التطبيق **بدون إعادة بناء APK** ✨
+التطبيق يفتح الموقع المحدد في `VITE_APP_URL`؛ تظهر تحديثات الموقع بعد نشرها فعليًا إلى هذا العنوان، ولا يكفي حفظ التعديل داخل Lovable.
 
 تحتاج إعادة بناء APK فقط عند:
 - تغيير اسم التطبيق أو الأيقونة
@@ -113,7 +141,7 @@ npx cap open android
 1. **Render Free Plan** — الموقع ينام بعد 15 دقيقة خمول. أول فتح للتطبيق قد يستغرق 30-40 ثانية. الحل: ترقية إلى Starter ($7/شهر).
 2. **الاتصال بالإنترنت مطلوب** — التطبيق يفتح موقعاً بعيداً، لن يعمل بدون إنترنت.
 3. **الأذونات** — تم تجهيز أذونات جهات الاتصال تلقائياً عند تشغيل سكربت البناء أو `npm run prepare:android`.
-4. **إذا فشل Gradle Sync**: تأكد من JDK 17 (ليس 8 ولا 11):
+4. **إذا فشل Gradle Sync**: تأكد من JDK 21:
    ```bash
    java -version
    ```
@@ -126,8 +154,8 @@ npx cap open android
 |---|---|
 | `SDK location not found` | Android Studio → File → Project Structure → SDK Location |
 | `Failed to install the following Android SDK` | افتح SDK Manager وثبّت المطلوب |
-| شاشة بيضاء عند فتح التطبيق | تأكد أن رابط Render يعمل في المتصفح |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | احذف التطبيق القديم من الجهاز قبل التثبيت |
+| شاشة بيضاء عند فتح التطبيق | تأكد أن رابط `VITE_APP_URL` المنشور يعمل من الهاتف |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | استخدم مفتاح التوقيع السابق؛ لا تحذف النسخة القديمة إذا أردت الحفاظ على بياناتها |
 | `Contacts plugin is not implemented on android` | شغّل `npm install` ثم `npx cap sync android` ثم `npm run prepare:android`، وبعدها أعد بناء APK وثبّته من جديد |
 
 ---
@@ -171,11 +199,11 @@ npx @capacitor/assets generate --android
 ## 🔔 إشعارات Push (Firebase / FCM)
 
 ### لماذا تحتاج خطوة إضافية؟
-سكربتات البناء (`build-android.ps1` و`build-android.cmd`) **تحذف مجلد `android/` وتعيد إنشاءه من الصفر** في كل مرة. لذلك أي ملف `google-services.json` يُوضع داخل `android/` يدويًا يضيع، وتفشل الإشعارات برسالة مثل *"Firebase not initialized"* قبل `PushNotifications.register()`.
+سكربتات البناء تحتفظ الآن بمجلد `android/` وتطبق تجهيز Firebase بطريقة قابلة للتكرار. المصدر الدائم هو `resources/firebase/google-services.json` أو سر البناء `GOOGLE_SERVICES_JSON`، وليس ملفًا يدويًا داخل مجلد Android فقط.
 
 ### الخطوة المطلوبة (مرة واحدة)
-1. افتح [Firebase Console](https://console.firebase.google.com) وأنشئ مشروعًا (أو استخدم مشروعك الحالي).
-2. **Project settings → Your apps → Add app → Android**.
+1. افتح [Firebase Console](https://console.firebase.google.com) واستخدم مشروعك المعتمد الحالي؛ لا تنشئ مشروعًا بديلًا.
+2. **Project settings → Your apps → تطبيق Android الحالي**.
 3. اكتب اسم الحزمة تمامًا كما في `android/app/build.gradle`: `com.mofeed.karti`.
 4. نزّل ملف `google-services.json`.
 5. ضعه في: `resources/firebase/google-services.json`
@@ -185,7 +213,7 @@ npx @capacitor/assets generate --android
 - التحقق أن اسم الحزمة في الملف مطابق لـ `applicationId`
 - تفعيل إضافة `com.google.gms.google-services` في `build.gradle` (الجذر والتطبيق)
 - إضافة إذن `POST_NOTIFICATIONS` وقناة الإشعارات `karti_requests` إلى `AndroidManifest.xml`
-- إعادة إضافة روابط App Links بنفس رابط الإنتاج الموجود في `capacitor.config.ts`
+- تطبيق روابط App Links بنفس عنوان `VITE_APP_URL` الذي يفتحه التطبيق، أو العنوان الافتراضي عند عدم ضبطه
 
 إذا كان الملف مفقودًا يتوقف البناء برسالة توضّح مكان وضعه.
 
@@ -266,25 +294,14 @@ if (ni == null || !ni.isConnected()) {
 ## 📋 ملخص الأوامر السريعة
 
 ```bash
-# 1) بناء الواجهة
-npm run build
-
-# 2) إضافة منصة Android (أول مرة فقط)
-npx cap add android
-
-# 3) توليد الأيقونات و Splash بجميع المقاسات
-npx @capacitor/assets generate --android
-
-# 4) نسخ الملفات إلى المشروع Android
-npx cap sync android
-
-# 5) فتح Android Studio لبناء الـ APK
-npx cap open android
+# تثبيت الحزم ثم إخراج APK فعلي
+npm ci
+npm run build:apk
 ```
 
 بعد أي تعديل في `capacitor.config.ts` أو الكود، شغّل:
 ```bash
-npm run build && npx cap sync android
+npm run build:apk
 ```
 
 ---

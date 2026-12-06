@@ -11,7 +11,12 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "start": "node .output/server/index.mjs",
-    "prepare:android": "node scripts/ensure-capacitor-contacts.mjs"
+    "prepare:android": "node scripts/build-android.mjs --prepare-only",
+    "build:apk": "node scripts/build-android.mjs",
+    "build:apk:release": "node scripts/build-android.mjs --release"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   },
   "dependencies": {
     "@capacitor-community/contacts": "^8.0.0",
@@ -95,6 +100,7 @@
   },
   "devDependencies": {
     "@capacitor/android": "^8.4.2",
+    "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^8.4.2",
     "@capacitor/core": "^8.4.2",
     "@capacitor/splash-screen": "^8.0.2",

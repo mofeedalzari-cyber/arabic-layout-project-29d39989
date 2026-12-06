@@ -15,3 +15,4 @@
 - Remove a device's token under its user's RLS session before local sign-out; retain tokens on generic provider payload/project errors.
 - All push callers use shared delivery reporting; distinguish provider acceptance from actual device display and never repeat an already saved transaction on notification failure.
 - Customer repayments use an explicit payment category and a locked, authorized RPC; legacy unclassified repayments remain included in the combined balance without guessed classification.
+- Android builds use scripts/build-android.mjs and its shared configuration helpers; preserve existing native projects and consume Firebase build inputs without logging credentials, so local and CI preparation enforce the same rules.

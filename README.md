@@ -4,8 +4,9 @@
 
 ## المتطلبات
 
-- **Node.js 20+** أو **Bun 1.1+**
+- **Node.js 22+** (مطلوب أيضًا لأدوات Capacitor)؛ يمكن استخدام **Bun** لتثبيت حزم الويب
 - مدير حزم `bun` (مستحسن) أو `npm`
+- لبناء Android: **JDK 21** و**Android SDK Platform 36** و**Build-Tools 36.0.0**
 
 ## خطوات التشغيل بعد فك ضغط ملف ZIP
 
@@ -27,7 +28,7 @@ bun install
 أو باستخدام npm:
 
 ```bash
-npm install
+npm ci
 ```
 
 ### 3. إعداد ملف البيئة (`.env`)
@@ -99,3 +100,16 @@ bun run preview
 - **النشر الذاتي على Cloudflare Workers:** راجع [`DEPLOY_CLOUDFLARE.md`](./DEPLOY_CLOUDFLARE.md)
 - **النشر على Render:** راجع [`DEPLOY_RENDER.md`](./DEPLOY_RENDER.md)
 - **بناء تطبيق الأندرويد (APK):** راجع [`BUILD_APK.md`](./BUILD_APK.md)
+
+## بناء APK محدث
+
+بعد إعداد البيئة وملف Firebase المعتمد:
+
+```bash
+npm ci
+npm run build:apk
+```
+
+الناتج: `release-output/Karti-debug.apk`. يبقى مجلد Android الموجود وإعدادات التوقيع والإصدار دون حذف؛ هذه نسخة تجريبية وليست ضمانًا للتحديث فوق النسخة المنشورة.
+
+للبناء في GitHub: **Actions → Build Karti APK → Run workflow**، وأدخل رابط الموقع المنشور ورقم إصدار أعلى من النسخة المثبتة. يستخدم المسار أسرار `VITE_SUPABASE_URL` و`VITE_SUPABASE_PUBLISHABLE_KEY` و`GOOGLE_SERVICES_JSON` الموجودة في المستودع، ويكتب ملف Firebase وقت البناء دون عرضه.

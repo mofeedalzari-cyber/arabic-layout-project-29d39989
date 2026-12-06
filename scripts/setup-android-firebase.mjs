@@ -2,9 +2,7 @@
 // يجهّز مشروع Android لإشعارات Firebase (FCM) بعد كل `npx cap add android`.
 //
 // لماذا هذا الملف؟
-//   build-android.ps1 يحذف مجلد android/ ويعيد إنشاءه من الصفر في كل بناء.
-//   لذلك أي google-services.json أو إذن يُضاف يدويًا داخل android/ يضيع،
-//   وتفشل الإشعارات برسالة "Firebase not initialized" قبل PushNotifications.register().
+//   يحتفظ البناء بمجلد android/ ويعيد تطبيق تجهيز Firebase بطريقة قابلة للتكرار.
 //
 // ما يفعله:
 //   1) ينسخ resources/firebase/google-services.json إلى android/app/
@@ -19,9 +17,12 @@
 import { existsSync, copyFileSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { config as loadEnv } from "dotenv";
+import { provisionFirebaseConfig, resolveAndroidAppUrl } from "./android-build-config.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const projectRoot = join(here, "..");
+loadEnv({ path: join(projectRoot, ".env"), quiet: true });
 const androidRoot = join(projectRoot, "android");
 const appDir = join(androidRoot, "app");
 const manifestPath = join(appDir, "src", "main", "AndroidManifest.xml");
@@ -63,42 +64,21 @@ function readCapacitorAppUrl() {
   if (!existsSync(configPath)) return "";
   const source = read(configPath);
   const match = source.match(/PRODUCTION_APP_URL\s*=\s*["']([^"']+)["']/);
-  return match?.[1]?.trim() ?? "";
+  return resolveAndroidAppUrl(process.env['VITE_APP_URL'], match?.[1]?.trim() ?? "");
 }
 
 function loadFirebaseConfig() {
-  if (!existsSync(firebaseSource)) {
-    fail(
-      `لم أجد ${firebaseSource}\n` +
-        "  حمّل google-services.json من Firebase Console:\n" +
-        "  Project settings → Your apps → (Android app com.mofeed.karti) → google-services.json\n" +
-        "  ثم ضعه في resources/firebase/google-services.json وأعد تشغيل البناء.",
-    );
-  }
-
-  let config;
   try {
-    config = JSON.parse(read(firebaseSource));
-  } catch {
-    fail("ملف resources/firebase/google-services.json غير صالح (ليس JSON مقروءًا).");
+    return provisionFirebaseConfig(firebaseSource, readApplicationId());
+  } catch (error) {
+    fail(error instanceof Error ? error.message : "تعذر تجهيز ملف Firebase.");
   }
-
-  const projectId = config?.project_info?.project_id;
-  const client = (config?.client ?? []).find((c) => c?.android_client_info?.package_name);
-  if (!projectId || !client) {
-    fail("ملف google-services.json ناقص: لا يحتوي project_info.project_id أو عميل Android.");
-  }
-
-  const appId = client.client_info?.mobilesdk_app_id;
-  if (!appId) fail("ملف google-services.json ناقص: لا يحتوي mobilesdk_app_id لعميل Android.");
-
-  return { projectId, packageName: client.android_client_info.package_name, appId };
 }
 
 function installGoogleServicesJson(config) {
   mkdirSync(dirname(firebaseTarget), { recursive: true });
   copyFileSync(firebaseSource, firebaseTarget);
-  ok(`نُسخ google-services.json إلى android/app/ (مشروع: ${config.projectId})`);
+  ok("نُسخ ملف Firebase المعتمد إلى android/app/ دون عرض محتواه.");
 }
 
 // ---------------------------------------------------------------- package name check
@@ -132,7 +112,7 @@ function ensureRootGradle() {
     return;
   }
   let source = read(rootGradlePath);
-  if (source.includes(GOOGLE_SERVICES_PLUGIN)) {
+  if (source.includes(GOOGLE_SERVICES_PLUGIN) || /com\.google\.gms:google-services:/.test(source)) {
     ok("إضافة google-services مذكورة في build.gradle للجذر.");
     return;
   }
@@ -318,15 +298,16 @@ function ensureMainActivityChannel(packageName) {
 function main() {
   if (!existsSync(androidRoot)) {
     console.log("مجلد android غير موجود. شغّل npx cap add android أولًا.");
-    process.exit(0);
+    process.exit(1);
   }
 
+  const appUrl = readCapacitorAppUrl();
   const config = loadFirebaseConfig();
   installGoogleServicesJson(config);
   checkPackageName(config);
   ensureRootGradle();
   ensureAppGradle();
-  ensureManifest(config, readCapacitorAppUrl());
+  ensureManifest(config, appUrl);
   ensureMainActivityChannel(config.packageName);
 
   console.log("اكتمل تجهيز Firebase لإشعارات Android.");
