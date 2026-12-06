@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import { selectFirebaseAndroidClient, provisionFirebaseConfig, resolveAndroidAppUrl, updateAndroidVersion, validateAndroidToolchain } from "../../scripts/android-build-config.mjs";
 
 const appId = "com.mofeed.karti";
@@ -76,4 +78,34 @@ describe("Android build configuration", () => {
     expect(updated).toContain("signingConfig signingConfigs.release");
     expect(() => updateAndroidVersion(source, "2")).toThrow();
   });
+  test("repeated Android preparation preserves native customizations and does not duplicate Gradle setup", () => {
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const dir = mkdtempSync(join(tmpdir(), "karti-native-preservation-"));
+    try {
+      cpSync(join(root, "scripts"), join(dir, "scripts"), { recursive: true });
+      for (const file of ["package.json", "capacitor.config.ts"]) cpSync(join(root, file), join(dir, file));
+      mkdirSync(join(dir, "resources"));
+      for (const file of ["icon.png", "splash.png"]) cpSync(join(root, "resources", file), join(dir, "resources", file));
+      // Use a symlink rather than copying/installing dependencies in the fixture.
+      const { symlinkSync } = require("node:fs");
+      symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "junction");
+      const env = {
+        PATH: process.env['PATH'] ?? "",
+        HOME: tmpdir(),
+        GOOGLE_SERVICES_JSON: JSON.stringify(firebase),
+        FIREBASE_PROJECT_ID: "test-project",
+        VITE_APP_URL: "https://example.org",
+      };
+      const run = (extra = {}) => spawnSync("node", [join(dir, "scripts/build-android.mjs"), "--prepare-only"], { cwd: dir, env: { ...env, ...extra }, encoding: "utf8", timeout: 30000 });
+      expect(run({ ANDROID_VERSION_CODE: "2" }).status).toBe(0);
+      const sentinel = join(dir, "android/signing.local.properties");
+      writeFileSync(sentinel, "keepExistingSigning=true");
+      const gradle = join(dir, "android/build.gradle");
+      const before = readFileSync(gradle, "utf8");
+      expect(run().status).toBe(0);
+      expect(readFileSync(sentinel, "utf8")).toBe("keepExistingSigning=true");
+      expect(readFileSync(gradle, "utf8")).toBe(before);
+      expect(readFileSync(join(dir, "android/app/build.gradle"), "utf8")).toContain("versionCode 2");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 60000);
 });

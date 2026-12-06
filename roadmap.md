@@ -10,8 +10,9 @@
 - [ ] Sweep all push callers and local/background paths; fix hidden failures and report coverage.
 
 ## APK readiness report fixes (current request only)
-- [ ] Fix and regression-test Firebase client selection and secure build-file provisioning.
-- [ ] Use the user's confirmed Android Firebase file from the attached ZIP for preparation verification, without changing the sending provider.
-- [ ] Synchronize npm lockfile and set Node 22 / JDK 21 / Android SDK 36 requirements.
-- [ ] Add an APK build command and GitHub workflow without deleting native customizations.
-- [ ] Verify preparation, dependency installation and Android compilation where tools allow; issue a revised readiness report.
+- [x] Fix and regression-test Firebase client selection and secure build-file provisioning.
+- [x] Use the user's confirmed Android Firebase file from the attached ZIP for preparation verification, without changing the sending provider.
+- [x] Synchronize npm lockfile and set Node 22 / JDK 21 / Android SDK 36 requirements.
+- [x] Add an APK build command and GitHub workflow without deleting native customizations.
+- [x] Verify preparation, dependency installation and Android compilation where tools allow; issue a revised readiness report (35 tests; native debug assembly and signature verified).
+- [ ] Verify the production-signed installed update, live host and closed-app push (blocked on the existing signing key, deployment/GitHub access and a real Android device; outside code-only readiness verification).
