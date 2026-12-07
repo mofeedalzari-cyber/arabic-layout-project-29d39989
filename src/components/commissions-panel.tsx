@@ -269,7 +269,8 @@ export function CommissionsPanel({ mode }: { mode: "super" | "owner" }) {
               <tr className="bg-muted text-muted-foreground text-right">
                 <th className="p-2 font-semibold whitespace-nowrap">الفترة</th>
                 {mode === "super" && <th className="p-2 font-semibold whitespace-nowrap">الشبكة</th>}
-                <th className="p-2 font-semibold whitespace-nowrap">المبيعات</th>
+                <th className="p-2 font-semibold whitespace-nowrap">عدد المبيعات</th>
+                <th className="p-2 font-semibold whitespace-nowrap">قيمة المبيعات</th>
                 <th className="p-2 font-semibold whitespace-nowrap">العمولة</th>
                 <th className="p-2 font-semibold whitespace-nowrap">المسدد</th>
               </tr>
@@ -279,9 +280,8 @@ export function CommissionsPanel({ mode }: { mode: "super" | "owner" }) {
                 <tr key={`${p.bucket}-${p.network_id}-${p.currency}`} className="border-t even:bg-muted/40">
                   <td className="p-2 whitespace-nowrap">{p.bucket}</td>
                   {mode === "super" && <td className="p-2 whitespace-nowrap">{p.network_name}</td>}
-                  <td className="p-2 whitespace-nowrap">
-                    {money(p.sales_total, p.currency)} ({n(p.sales_count)})
-                  </td>
+                  <td className="p-2 whitespace-nowrap">{n(p.sales_count)}</td>
+                  <td className="p-2 whitespace-nowrap">{money(p.sales_total, p.currency)}</td>
                   <td className="p-2 whitespace-nowrap">{money(p.commission_total, p.currency)}</td>
                   <td className="p-2 whitespace-nowrap">{money(p.paid_total, p.currency)}</td>
                 </tr>
