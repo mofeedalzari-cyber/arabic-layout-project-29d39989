@@ -12,6 +12,10 @@ describe("push delivery reporting", () => {
   test("partial delivery is distinct from complete success", () => {
     equal(pushDeliveryStatus({ sent: 1, failed: 1 }), "partial");
   });
+
+  test("a removed stale token does not turn a successful delivery into a partial warning", () => {
+    equal(pushDeliveryStatus({ sent: 1, failed: 1, staleDeleted: 1 }), "accepted");
+  });
   test("no tokens or missing configuration cannot be success", () => {
     equal(pushDeliveryStatus({ sent: 0, failed: 0, skipped: "no-tokens" }), "unavailable");
     equal(pushDeliveryStatus({ sent: 0, failed: 0, skipped: "not-configured" }), "unavailable");

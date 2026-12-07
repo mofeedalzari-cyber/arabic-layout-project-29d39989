@@ -149,6 +149,15 @@ async function persistAndDeliverPush(
   if (sent === 0 && failed === 0) {
     return { sent: 0, failed: 0, skipped: anyNotConfigured ? "not-configured" : "no-tokens" };
   }
+  if (failed > 0) {
+    // Operational diagnosis only: never log a device token or notification body.
+    console.warn("[FCM] partial delivery", JSON.stringify({
+      sent,
+      failed,
+      staleDeleted,
+      error: firstError || undefined,
+    }));
+  }
   return {
     sent,
     failed,
