@@ -24,37 +24,49 @@ export type FcmPayload = {
   tag?: string;
   badgeCount?: number;
   notificationId?: string;
+  /** Data-only message used to refresh another signed-in device's badge. */
+  silentBadgeSync?: boolean;
+  /** Clears the app's delivered notifications when the unread count reaches zero. */
+  clearNotifications?: boolean;
 };
 
 export function buildFcmMessage(token: string, payload: FcmPayload, validateOnly = false) {
-  const badge = Math.max(1, Math.min(999, Math.floor(payload.badgeCount ?? 1)));
+  const requestedBadge = Math.max(0, Math.min(999, Math.floor(payload.badgeCount ?? 1)));
+  const badge = payload.silentBadgeSync ? requestedBadge : Math.max(1, requestedBadge);
   const tag = payload.tag ?? "karti";
+  const data = {
+    path: payload.path ?? "/app",
+    tag,
+    body: payload.body,
+    title: payload.title,
+    badge: String(badge),
+    ...(payload.notificationId ? { notification_id: payload.notificationId } : {}),
+    ...(payload.silentBadgeSync ? { badge_sync: "true" } : {}),
+    ...(payload.clearNotifications ? { clear_notifications: "true" } : {}),
+  };
   return {
     ...(validateOnly ? { validate_only: true } : {}),
     message: {
       token,
-      notification: { title: payload.title, body: payload.body },
-      data: {
-        path: payload.path ?? "/app",
-        tag,
-        body: payload.body,
-        title: payload.title,
-        badge: String(badge),
-        ...(payload.notificationId ? { notification_id: payload.notificationId } : {}),
-      },
+      ...(!payload.silentBadgeSync ? { notification: { title: payload.title, body: payload.body } } : {}),
+      data,
       android: {
         priority: "HIGH",
         ttl: "86400s",
-        notification: {
-          channel_id: "karti_requests",
-          tag,
-          default_sound: true,
-          default_vibrate_timings: true,
-          default_light_settings: true,
-          notification_priority: "PRIORITY_MAX",
-          visibility: "PUBLIC",
-          notification_count: badge,
-        },
+        ...(!payload.silentBadgeSync
+          ? {
+              notification: {
+                channel_id: "karti_requests",
+                tag,
+                default_sound: true,
+                default_vibrate_timings: true,
+                default_light_settings: true,
+                notification_priority: "PRIORITY_MAX",
+                visibility: "PUBLIC",
+                notification_count: badge,
+              },
+            }
+          : {}),
       },
       apns: {
         headers: { "apns-priority": "10" },

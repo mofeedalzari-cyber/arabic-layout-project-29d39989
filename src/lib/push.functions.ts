@@ -9,6 +9,47 @@ type UserClient = SupabaseClient<Database>;
 
 type PushTargetRow = { user_id: string; token: string | null };
 
+/**
+ * Marks the current user's persisted notifications as read, then nudges every
+ * registered device for that same account with a data-only FCM badge refresh.
+ * The database row state remains the sole source of truth.
+ */
+export const markMyNotificationsRead = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z
+      .object({
+        ids: z.array(z.string().uuid()).min(1).max(100).optional(),
+        path: z.string().min(1).max(1024).optional(),
+      })
+      .parse(data ?? {}),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: remaining, error } = await context.supabase.rpc("mark_notifications_read", {
+      ...(data.ids ? { _ids: data.ids } : {}),
+      ...(data.path ? { _path: data.path } : {}),
+    });
+    if (error) throw new Error("NOTIFICATION_READ_UPDATE_FAILED");
+
+    const unreadCount = Math.max(0, Number(remaining) || 0);
+    const { data: rows } = await context.supabase
+      .from("device_tokens")
+      .select("token")
+      .eq("user_id", context.userId);
+    const tokens = Array.from(new Set((rows ?? []).map((row) => row.token).filter((token): token is string => !!token)));
+    if (tokens.length > 0) {
+      const { sendFcmToTokens } = await import("./fcm.server");
+      await sendFcmToTokens(tokens, {
+        title: "كرتي",
+        body: "",
+        badgeCount: unreadCount,
+        silentBadgeSync: true,
+        clearNotifications: unreadCount === 0,
+      });
+    }
+    return unreadCount;
+  });
+
 async function persistAndDeliverPush(
   supabase: UserClient,
   rows: PushTargetRow[],
@@ -65,12 +106,12 @@ async function persistAndDeliverPush(
   };
 
   const results = await Promise.all(
-    userIds.map((uid) => {
+    userIds.map(async (uid) => {
       const tokens = Array.from(tokensByUser.get(uid) ?? []);
       if (tokens.length === 0) return Promise.resolve<FcmResult>({ sent: 0, failed: 0, skipped: "no-tokens" });
       const badgeCount = Math.max(1, unreadByUser.get(uid) ?? 1);
       const notificationId = notificationIdByUser.get(uid);
-      return sendFcmToTokens(tokens, {
+      const delivered = await sendFcmToTokens(tokens, {
         title: spec.title,
         body: spec.body,
         path: spec.path,
@@ -78,6 +119,18 @@ async function persistAndDeliverPush(
         badgeCount,
         ...(notificationId ? { notificationId } : {}),
       }, { deleteStaleTokens });
+      // Keep the normal system notification for every installed version, then
+      // wake Android's data-message handler solely to update launcher badges.
+      // This is needed on launchers such as Vivo that ignore notification_count.
+      if (delivered.sent > 0) {
+        await sendFcmToTokens(tokens, {
+          title: "كرتي",
+          body: "",
+          badgeCount,
+          silentBadgeSync: true,
+        }, { deleteStaleTokens });
+      }
+      return delivered;
     }),
   );
 

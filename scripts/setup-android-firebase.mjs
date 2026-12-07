@@ -173,6 +173,13 @@ function ensureManifest(config, appUrl) {
   let manifest = read(manifestPath);
   const before = manifest;
 
+  if (!manifest.includes('xmlns:tools=')) {
+    manifest = manifest.replace(
+      /<manifest\s+/,
+      '<manifest xmlns:tools="http://schemas.android.com/tools" ',
+    );
+  }
+
   const requiredPermissions = [
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.VIBRATE",
@@ -208,6 +215,28 @@ function ensureManifest(config, appUrl) {
     ok("أُضيفت أيقونة الإشعار الافتراضية إلى AndroidManifest.xml.");
   }
 
+  // Capacitor registers its own Firebase service. Replace that manifest entry
+  // with a subclass that still forwards to Capacitor and also applies data-only
+  // unread-count sync messages while the WebView is not running.
+  if (!manifest.includes(".KartiMessagingService")) {
+    const badgeService = `
+        <service
+            android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
+            tools:node="remove" />
+        <service android:name=".KartiMessagingService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <receiver android:name=".KartiBadgeBootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>`;
+    manifest = manifest.replace(/<application\b[^>]*>/, (tag) => `${tag}${badgeService}`);
+    ok("أُضيفت خدمة مزامنة عدّاد FCM واستعادة العداد بعد الإقلاع.");
+  }
+
   const host = appUrl ? new URL(appUrl).hostname : "";
   if (host && !manifest.includes(`android:host="${host}"`)) {
     const appLinks =
@@ -229,6 +258,156 @@ function ensureManifest(config, appUrl) {
   }
 
   if (manifest !== before) write(manifestPath, manifest);
+}
+
+function ensureBadgeSyncService(packageName) {
+  const packageDir = join(appDir, "src", "main", "java", ...packageName.split("."));
+  mkdirSync(packageDir, { recursive: true });
+
+  const messagingService = join(packageDir, "KartiMessagingService.java");
+  const messagingSource = `package ${packageName};
+
+import android.app.NotificationManager;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.app.PendingIntent;
+import androidx.annotation.NonNull;
+import androidx.core.app.NotificationCompat;
+import com.capacitorjs.plugins.pushnotifications.MessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+import me.leolin.shortcutbadger.ShortcutBadger;
+
+/** Handles data-only FCM messages when the Capacitor WebView is backgrounded. */
+public class KartiMessagingService extends MessagingService {
+    private static final String BADGE_PREFS = "capacitor.badge";
+    private static final String BADGE_KEY = "capacitor.badge";
+    private static final int MAX_BADGE = 99;
+    private static final String CHANNEL_ID = "karti_requests";
+
+    @Override
+    public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
+        super.onMessageReceived(remoteMessage);
+        if (!remoteMessage.getData().containsKey("badge")) return;
+
+        int count = parseCount(remoteMessage.getData().get("badge"));
+        applyBadge(count);
+        if (count == 0 && "true".equals(remoteMessage.getData().get("clear_notifications"))) {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.cancelAll();
+            return;
+        }
+        showNotificationWhenBackgrounded(remoteMessage.getData(), count);
+    }
+
+    private int parseCount(String raw) {
+        try {
+            return Math.min(MAX_BADGE, Math.max(0, Integer.parseInt(raw)));
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    private void applyBadge(int count) {
+        try {
+            SharedPreferences prefs = getSharedPreferences(BADGE_PREFS, Context.MODE_PRIVATE);
+            prefs.edit().putInt(BADGE_KEY, count).apply();
+            ShortcutBadger.applyCount(getApplicationContext(), count);
+        } catch (Exception ignored) {
+            // Unsupported launchers simply ignore numeric badges.
+        }
+    }
+
+    private void showNotificationWhenBackgrounded(java.util.Map<String, String> data, int count) {
+        if (!"true".equals(data.get("display_notification")) || isAppInForeground()) return;
+        String path = data.get("path");
+        if (path == null || !path.startsWith("/")) path = "/app";
+        Intent openIntent = new Intent(this, MainActivity.class)
+            .setAction(Intent.ACTION_VIEW)
+            .setData(Uri.parse("https://tanstack-start-ts.zarymofeed.workers.dev" + path))
+            .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(
+            this,
+            notificationId(data),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        NotificationCompat.Builder notification = new NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(getApplicationInfo().icon)
+            .setContentTitle(valueOr(data.get("title"), "كرتي"))
+            .setContentText(valueOr(data.get("body"), "لديك إشعار جديد"))
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setNumber(count)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL);
+        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) manager.notify(notificationId(data), notification.build());
+    }
+
+    private boolean isAppInForeground() {
+        ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        if (manager == null) return false;
+        for (ActivityManager.RunningAppProcessInfo process : manager.getRunningAppProcesses()) {
+            if (getPackageName().equals(process.processName)) {
+                return process.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE;
+            }
+        }
+        return false;
+    }
+
+    private int notificationId(java.util.Map<String, String> data) {
+        String key = data.get("notification_id");
+        if (key == null || key.isEmpty()) key = data.get("tag");
+        return Math.abs((key == null ? "karti" : key).hashCode());
+    }
+
+    private String valueOr(String value, String fallback) {
+        return value == null || value.trim().isEmpty() ? fallback : value;
+    }
+}
+`;
+  if (!existsSync(messagingService) || read(messagingService) !== messagingSource) {
+    write(messagingService, messagingSource);
+    ok("جُهزت خدمة Android لمزامنة عدّاد FCM الصامت.");
+  }
+
+  const bootReceiver = join(packageDir, "KartiBadgeBootReceiver.java");
+  const bootSource = `package ${packageName};
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import me.leolin.shortcutbadger.ShortcutBadger;
+
+/** Restores the persisted launcher count after a normal device reboot. */
+public class KartiBadgeBootReceiver extends BroadcastReceiver {
+    private static final String BADGE_PREFS = "capacitor.badge";
+    private static final String BADGE_KEY = "capacitor.badge";
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(BADGE_PREFS, Context.MODE_PRIVATE);
+            int count = Math.min(99, Math.max(0, prefs.getInt(BADGE_KEY, 0)));
+            ShortcutBadger.applyCount(context.getApplicationContext(), count);
+        } catch (Exception ignored) {
+            // The active launcher may not support numeric app badges.
+        }
+    }
+}
+`;
+  if (!existsSync(bootReceiver) || read(bootReceiver) !== bootSource) {
+    write(bootReceiver, bootSource);
+    ok("جُهز مستقبل Android لاستعادة عدّاد الإشعارات بعد الإقلاع.");
+  }
 }
 
 // ---------------------------------------------------------------- native notification channel
@@ -308,6 +487,7 @@ function main() {
   ensureRootGradle();
   ensureAppGradle();
   ensureManifest(config, appUrl);
+  ensureBadgeSyncService(config.packageName);
   ensureMainActivityChannel(config.packageName);
 
   console.log("اكتمل تجهيز Firebase لإشعارات Android.");

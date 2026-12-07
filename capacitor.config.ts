@@ -67,6 +67,12 @@ const config: CapacitorConfig = {
     PushNotifications: {
       presentationOptions: ["badge", "sound", "alert"],
     },
+    // يحتفظ بالعداد بعد إعادة تشغيل التطبيق/الهاتف، ولا يمسحه بمجرد فتح التطبيق.
+    // المصدر الحقيقي للعدد هو user_notifications في Supabase.
+    Badge: {
+      persist: true,
+      autoClear: false,
+    },
     LocalNotifications: {
       smallIcon: "ic_launcher",
       iconColor: "#009688",

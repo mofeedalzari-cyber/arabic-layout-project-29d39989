@@ -15,6 +15,7 @@ import { useAuth } from "@/lib/auth-context";
 import { supabase } from "@/integrations/supabase/client";
 import { setAppBadge, removeDeliveredForIds, clearDeliveredNotifications } from "@/lib/app-badge";
 import { parseNotificationPath } from "@/lib/notification-dedupe";
+import { markMyNotificationsRead } from "@/lib/push.functions";
 
 type UserNotificationRow = {
   id: string;
@@ -124,9 +125,9 @@ export function NotificationsButton() {
     return () => window.removeEventListener("karti:notification-received", onPush);
   }, [qc]);
 
-  const badgeTotal = isSuperadmin
-    ? unreadData.unreadCount + counts.inactiveNetworks
-    : unreadData.unreadCount;
+  // The red badge must always mirror persisted unread notifications only.
+  // Workflow counters (pending requests/networks) remain visible in their rows.
+  const badgeTotal = unreadData.unreadCount;
 
   // شارة العدد الحقيقي للإشعارات غير المقروءة على أيقونة التطبيق
   useEffect(() => {
@@ -137,12 +138,11 @@ export function NotificationsButton() {
   const markOneRead = async (n: UserNotificationRow) => {
     setOpen(false);
     if (!n.is_read) {
-      const { data: remaining } = await supabase.rpc("mark_notifications_read", {
-        _ids: [n.id],
-      });
+      const remaining = await markMyNotificationsRead({ data: { ids: [n.id] } });
       if (typeof remaining === "number") void setAppBadge(remaining);
       void removeDeliveredForIds([n.id]);
       void qc.invalidateQueries({ queryKey: ["user-notifications"] });
+      void qc.invalidateQueries({ queryKey: ["notifications-count"] });
     }
     const parsed = parseNotificationPath(n.path);
     if (parsed) {
@@ -153,11 +153,12 @@ export function NotificationsButton() {
   };
 
   const markAllRead = async () => {
-    const { data: remaining } = await supabase.rpc("mark_notifications_read");
+    const remaining = await markMyNotificationsRead({ data: {} });
     const next = typeof remaining === "number" ? remaining : 0;
     void setAppBadge(next);
     if (next === 0) void clearDeliveredNotifications();
     void qc.invalidateQueries({ queryKey: ["user-notifications"] });
+    void qc.invalidateQueries({ queryKey: ["notifications-count"] });
   };
 
   const items: { to: string; label: string; count: number; icon: typeof Inbox }[] = [];
@@ -190,8 +191,6 @@ export function NotificationsButton() {
       icon: CreditCard,
     });
   }
-
-  if (items.length === 0) return null;
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>

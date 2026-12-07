@@ -9,6 +9,7 @@ import type { Router } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { persistPushToken } from "./push-token-registration";
 import { removeDeliveredForIds, setAppBadge, syncAppBadgeFromDb } from "./app-badge";
+import { markMyNotificationsRead } from "./push.functions";
 import {
   notificationIdFromTag,
   parseNotificationPath,
@@ -119,17 +120,13 @@ async function handleNotificationOpen(
 ) {
   try {
     if (notificationId) {
-      const { data: remaining } = await supabase.rpc("mark_notifications_read", {
-        _ids: [notificationId],
-      });
+      const remaining = await markMyNotificationsRead({ data: { ids: [notificationId] } });
       if (typeof remaining === "number") await setAppBadge(remaining);
       void removeDeliveredForIds([notificationId]);
     } else if (rawPath) {
       const parsedPath = parseNotificationPath(rawPath);
       if (parsedPath) {
-        const { data: remaining } = await supabase.rpc("mark_notifications_read", {
-          _path: parsedPath.to,
-        });
+        const remaining = await markMyNotificationsRead({ data: { path: parsedPath.to } });
         if (typeof remaining === "number") await setAppBadge(remaining);
       }
     }
@@ -270,7 +267,7 @@ export async function initPushNotifications(router?: Router<any, any>) {
     await PushNotifications.addListener("pushNotificationReceived", (notification) => {
       const data = (notification?.data ?? {}) as Record<string, string>;
       const badgeNum = Number(data.badge);
-      if (Number.isFinite(badgeNum) && badgeNum > 0) {
+      if (data.badge !== undefined && Number.isFinite(badgeNum) && badgeNum >= 0) {
         void setAppBadge(badgeNum);
       } else {
         void syncAppBadgeFromDb();
@@ -278,6 +275,8 @@ export async function initPushNotifications(router?: Router<any, any>) {
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("karti:notification-received"));
       }
+      // A data-only cross-device read sync must not become a visible local notification.
+      if (data.badge_sync === "true") return;
       if (!appActive) return; // في الخلفية يتكفّل النظام بالعرض
       void showLocalNotification({
         title: notification?.title ?? data.title ?? undefined,

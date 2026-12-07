@@ -25,7 +25,7 @@ describe("isStaleFcmError", () => {
 });
 
 describe("buildFcmMessage", () => {
-  test("يبني رسالة FCM عالية الأولوية مع العدّاد الحقيقي وإعدادات شاشة القفل والصوت والاهتزاز", () => {
+  test("يبني رسالة FCM عالية الأولوية مع إشعار النظام والعداد", () => {
     const msg = buildFcmMessage("test-token", {
       title: "طلب سحب جديد",
       body: "مندوب · باقة 100",
@@ -45,6 +45,22 @@ describe("buildFcmMessage", () => {
     equal(msg.message.data.badge, "5");
     equal(msg.message.data.path, "/app/requests");
     equal(msg.message.data.notification_id, "notif-123");
+  });
+
+  test("يرسل مزامنة عدّاد صامتة بدون إشعار مرئي ويمكنه تصفير العداد", () => {
+    const msg = buildFcmMessage("test-token", {
+      title: "كرتي",
+      body: "",
+      badgeCount: 0,
+      silentBadgeSync: true,
+      clearNotifications: true,
+    });
+    const message = msg.message as any;
+    equal(message.notification, undefined);
+    equal(message.android.notification, undefined);
+    equal(message.data.badge, "0");
+    equal(message.data.badge_sync, "true");
+    equal(message.data.clear_notifications, "true");
   });
 });
 

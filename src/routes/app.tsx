@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { Wifi, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRequestNotifications } from "@/hooks/use-request-notifications";
+import { useUnreadNotificationBadge } from "@/hooks/use-unread-notification-badge";
 
 export const Route = createFileRoute("/app")({
   component: AppLayout,
@@ -15,6 +16,7 @@ function AppLayout() {
   const navigate = useNavigate();
   const loc = useLocation();
   useRequestNotifications();
+  useUnreadNotificationBadge();
 
   useEffect(() => {
     if (!loading && !user) navigate({ to: "/auth" });

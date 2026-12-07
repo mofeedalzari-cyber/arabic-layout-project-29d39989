@@ -10,6 +10,16 @@ function isNative(): boolean {
 
 let permissionAsked = false;
 
+/**
+ * Android launchers do not share one numeric badge standard. Keep the native
+ * value in the conventional two-digit range; the in-app UI renders 99+.
+ */
+export const APP_BADGE_MAX = 99;
+
+export function normalizeAppBadgeCount(count: number): number {
+  return Math.min(APP_BADGE_MAX, Math.max(0, Math.floor(Number.isFinite(count) ? count : 0)));
+}
+
 async function nativeBadge() {
   const { Badge } = await import("@capawesome/capacitor-badge");
   if (!permissionAsked) {
@@ -26,13 +36,13 @@ async function nativeBadge() {
 
 /** يضبط رقم الشارة على أيقونة التطبيق. القيمة 0 تُزيل الشارة. */
 export async function setAppBadge(count: number) {
-  const n = Math.max(0, Math.floor(count || 0));
+  const n = normalizeAppBadgeCount(count);
   try {
     if (isNative()) {
       const Badge = await nativeBadge();
       const support = await Badge.isSupported().catch(() => ({ isSupported: true }));
       if (support?.isSupported === false) return;
-      if (n > 0) await Badge.set({ count: Math.min(n, 999) });
+      if (n > 0) await Badge.set({ count: n });
       else {
         await Badge.clear();
         // على أغلب مشغّلات أندرويد تُحسب الشارة من الإشعارات الظاهرة في الشريط،
@@ -43,7 +53,7 @@ export async function setAppBadge(count: number) {
     }
     const nav = navigator as any;
     if (typeof nav?.setAppBadge === "function") {
-      if (n > 0) await nav.setAppBadge(Math.min(n, 999));
+      if (n > 0) await nav.setAppBadge(n);
       else await nav.clearAppBadge?.();
     }
   } catch {
@@ -57,12 +67,12 @@ export async function clearAppBadge() {
 }
 
 /** يزامن عدّاد الأيقونة مباشرةً من عدد الإشعارات غير المقروءة في قاعدة البيانات. */
-export async function syncAppBadgeFromDb(): Promise<number> {
+export async function syncAppBadgeFromDb(expectedUserId?: string): Promise<number> {
   try {
     const { supabase } = await import("@/integrations/supabase/client");
     const { data: sessionData } = await supabase.auth.getSession();
     const uid = sessionData.session?.user?.id;
-    if (!uid) {
+    if (!uid || (expectedUserId && uid !== expectedUserId)) {
       await clearAppBadge();
       return 0;
     }
@@ -72,6 +82,10 @@ export async function syncAppBadgeFromDb(): Promise<number> {
       .eq("user_id", uid)
       .eq("is_read", false);
     if (error) return 0;
+    // A sign-out/account switch may happen while the count query is in flight.
+    // Never write an old account's badge onto the new session.
+    const { data: latestSession } = await supabase.auth.getSession();
+    if (latestSession.session?.user.id !== uid) return 0;
     const unread = count ?? 0;
     await setAppBadge(unread);
     return unread;

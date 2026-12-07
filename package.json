@@ -12,7 +12,7 @@
     "format": "prettier --write .",
     "start": "node .output/server/index.mjs",
     "prepare:android": "node scripts/build-android.mjs --prepare-only",
-    "capacitor:sync:after": "node scripts/ensure-capacitor-contacts.mjs",
+    "capacitor:sync:after": "node scripts/ensure-capacitor-contacts.mjs && node scripts/setup-android-firebase.mjs",
     "build:apk": "node scripts/build-android.mjs",
     "build:apk:release": "node scripts/build-android.mjs --release"
   },
