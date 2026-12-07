@@ -1,0 +1,13 @@
+{
+  "name": "tanstack-start-ts",
+  "main": ".output/server/index.mjs",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "keep_vars": true,
+  "assets": {
+    "directory": ".output/public",
+    "binding": "ASSETS"
+  }
+}
