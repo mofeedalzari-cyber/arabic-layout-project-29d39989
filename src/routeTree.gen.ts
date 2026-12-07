@@ -20,6 +20,7 @@ import { Route as AppAgentAccountsRouteImport } from './routes/app.agent-account
 import { Route as AppAgentsRouteImport } from './routes/app.agents'
 import { Route as AppCabinRouteImport } from './routes/app.cabin'
 import { Route as AppCardsRouteImport } from './routes/app.cards'
+import { Route as AppCommissionsRouteImport } from './routes/app.commissions'
 import { Route as AppCustomersRouteImport } from './routes/app.customers'
 import { Route as AppJoinRequestsRouteImport } from './routes/app.join-requests'
 import { Route as AppLogsRouteImport } from './routes/app.logs'
@@ -89,6 +90,11 @@ const AppCabinRoute = AppCabinRouteImport.update({
 const AppCardsRoute = AppCardsRouteImport.update({
   id: '/cards',
   path: '/cards',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCommissionsRoute = AppCommissionsRouteImport.update({
+  id: '/commissions',
+  path: '/commissions',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCustomersRoute = AppCustomersRouteImport.update({
@@ -178,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/app/agents': typeof AppAgentsRoute
   '/app/cabin': typeof AppCabinRoute
   '/app/cards': typeof AppCardsRoute
+  '/app/commissions': typeof AppCommissionsRoute
   '/app/customers': typeof AppCustomersRoute
   '/app/join-requests': typeof AppJoinRequestsRoute
   '/app/logs': typeof AppLogsRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/app/agents': typeof AppAgentsRoute
   '/app/cabin': typeof AppCabinRoute
   '/app/cards': typeof AppCardsRoute
+  '/app/commissions': typeof AppCommissionsRoute
   '/app/customers': typeof AppCustomersRoute
   '/app/join-requests': typeof AppJoinRequestsRoute
   '/app/logs': typeof AppLogsRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/app/agents': typeof AppAgentsRoute
   '/app/cabin': typeof AppCabinRoute
   '/app/cards': typeof AppCardsRoute
+  '/app/commissions': typeof AppCommissionsRoute
   '/app/customers': typeof AppCustomersRoute
   '/app/join-requests': typeof AppJoinRequestsRoute
   '/app/logs': typeof AppLogsRoute
@@ -263,6 +272,7 @@ export interface FileRouteTypes {
     | '/app/agents'
     | '/app/cabin'
     | '/app/cards'
+    | '/app/commissions'
     | '/app/customers'
     | '/app/join-requests'
     | '/app/logs'
@@ -290,6 +300,7 @@ export interface FileRouteTypes {
     | '/app/agents'
     | '/app/cabin'
     | '/app/cards'
+    | '/app/commissions'
     | '/app/customers'
     | '/app/join-requests'
     | '/app/logs'
@@ -317,6 +328,7 @@ export interface FileRouteTypes {
     | '/app/agents'
     | '/app/cabin'
     | '/app/cards'
+    | '/app/commissions'
     | '/app/customers'
     | '/app/join-requests'
     | '/app/logs'
@@ -420,6 +432,13 @@ declare module '@tanstack/react-router' {
       path: '/cards'
       fullPath: '/app/cards'
       preLoaderRoute: typeof AppCardsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/commissions': {
+      id: '/app/commissions'
+      path: '/commissions'
+      fullPath: '/app/commissions'
+      preLoaderRoute: typeof AppCommissionsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/customers': {
@@ -550,6 +569,7 @@ interface AppRouteChildren {
   AppAgentsRoute: typeof AppAgentsRoute
   AppCabinRoute: typeof AppCabinRoute
   AppCardsRoute: typeof AppCardsRoute
+  AppCommissionsRoute: typeof AppCommissionsRoute
   AppCustomersRoute: typeof AppCustomersRoute
   AppJoinRequestsRoute: typeof AppJoinRequestsRoute
   AppLogsRoute: typeof AppLogsRoute
@@ -572,6 +592,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAgentsRoute: AppAgentsRoute,
   AppCabinRoute: AppCabinRoute,
   AppCardsRoute: AppCardsRoute,
+  AppCommissionsRoute: AppCommissionsRoute,
   AppCustomersRoute: AppCustomersRoute,
   AppJoinRequestsRoute: AppJoinRequestsRoute,
   AppLogsRoute: AppLogsRoute,

@@ -218,6 +218,77 @@ export type Database = {
           },
         ]
       }
+      commission_entries: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          entry_kind: string
+          id: string
+          network_id: string
+          network_name: string | null
+          rate: number
+          sale_amount: number
+          sale_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          currency: string
+          entry_kind: string
+          id?: string
+          network_id: string
+          network_name?: string | null
+          rate: number
+          sale_amount?: number
+          sale_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          entry_kind?: string
+          id?: string
+          network_id?: string
+          network_name?: string | null
+          rate?: number
+          sale_amount?: number
+          sale_id?: string
+        }
+        Relationships: []
+      }
+      commission_settlements: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          id: string
+          network_id: string
+          note: string | null
+          recorded_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          currency: string
+          id?: string
+          network_id: string
+          note?: string | null
+          recorded_by: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          network_id?: string
+          note?: string | null
+          recorded_by?: string
+        }
+        Relationships: []
+      }
       customer_payments: {
         Row: {
           agent_id: string
@@ -492,6 +563,48 @@ export type Database = {
             foreignKeyName: "mikrotiks_network_id_fkey"
             columns: ["network_id"]
             isOneToOne: false
+            referencedRelation: "networks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      network_commission_settings: {
+        Row: {
+          created_at: string
+          is_exempt: boolean
+          network_id: string
+          rate: number
+          terms_accepted_at: string | null
+          terms_rate: number | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          is_exempt?: boolean
+          network_id: string
+          rate?: number
+          terms_accepted_at?: string | null
+          terms_rate?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          is_exempt?: boolean
+          network_id?: string
+          rate?: number
+          terms_accepted_at?: string | null
+          terms_rate?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "network_commission_settings_network_id_fkey"
+            columns: ["network_id"]
+            isOneToOne: true
             referencedRelation: "networks"
             referencedColumns: ["id"]
           },
@@ -998,6 +1111,29 @@ export type Database = {
     }
     Functions: {
       _admin_check_agent: { Args: { _agent: string }; Returns: undefined }
+      _commission_summary_raw: {
+        Args: { _from?: string; _network_id?: string; _to?: string }
+        Returns: {
+          commission_all_time: number
+          commission_total: number
+          currency: string
+          due_total: number
+          is_exempt: boolean
+          network_id: string
+          network_name: string
+          owner_share: number
+          paid_all_time: number
+          paid_total: number
+          rate: number
+          sales_count: number
+          sales_total: number
+          terms_accepted_at: string
+        }[]
+      }
+      accept_commission_terms: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       admin_add_agent_customer: {
         Args: { _agent: string; _name: string; _whatsapp: string }
         Returns: string
@@ -1276,6 +1412,50 @@ export type Database = {
         }[]
       }
       can_notify_user: { Args: { _target: string }; Returns: boolean }
+      commission_period_report: {
+        Args: {
+          _from?: string
+          _network_id?: string
+          _period: string
+          _to?: string
+        }
+        Returns: {
+          bucket: string
+          commission_total: number
+          currency: string
+          network_id: string
+          network_name: string
+          paid_total: number
+          sales_count: number
+          sales_total: number
+        }[]
+      }
+      commission_push_targets: {
+        Args: { _network_id: string }
+        Returns: {
+          token: string
+          user_id: string
+        }[]
+      }
+      commission_summary: {
+        Args: { _from?: string; _network_id?: string; _to?: string }
+        Returns: {
+          commission_all_time: number
+          commission_total: number
+          currency: string
+          due_total: number
+          is_exempt: boolean
+          network_id: string
+          network_name: string
+          owner_share: number
+          paid_all_time: number
+          paid_total: number
+          rate: number
+          sales_count: number
+          sales_total: number
+          terms_accepted_at: string
+        }[]
+      }
       create_my_network: { Args: { _name: string }; Returns: string }
       dashboard_breakdown: { Args: Record<PropertyKey, never>; Returns: Json }
       delete_customer: {
@@ -1671,6 +1851,15 @@ export type Database = {
           sold: number
         }[]
       }
+      superadmin_record_commission_payment: {
+        Args: {
+          _amount: number
+          _currency: string
+          _network_id: string
+          _note?: string
+        }
+        Returns: string
+      }
       superadmin_reset_password: {
         Args: { _new_password: string; _target_user_id: string }
         Returns: undefined
@@ -1696,6 +1885,10 @@ export type Database = {
       }
       superadmin_set_agent_active: {
         Args: { _active: boolean; _agent_id: string }
+        Returns: undefined
+      }
+      superadmin_set_commission: {
+        Args: { _exempt: boolean; _network_id: string; _rate: number }
         Returns: undefined
       }
       superadmin_set_network_active: {
