@@ -1950,7 +1950,7 @@ function CustomersPage() {
                     مضاف: {fmtMoney(c.charges)}
                   </div>
                 )}
-                <div className="text-[11px] text-success">{(() => { const split = customerPaymentTotals((payments ?? []).filter((p) => p.customer_id === c.id)); return <>سداد البيع: {fmtMoney(split.salePaid)}<br />سداد المضاف: {fmtMoney(split.addedPaid)}</>; })()}</div>
+                <div className="text-[11px] text-success">{(() => { const split = customerPaymentTotals((payments ?? []).filter((p) => p.customer_id === c.id)); return <>سداد البيع: {fmtMoney(split.salePaid)}<br />سداد المضاف: {fmtMoney(split.addedPaid)}{split.unclassifiedPaid > 0 && <><br />سداد سابق: {fmtMoney(split.unclassifiedPaid)}</>}</>; })()}</div>
                 <div
                   className={`text-[11px] font-bold ${c.balance > 0 ? "text-warning" : "text-success"}`}
                 >

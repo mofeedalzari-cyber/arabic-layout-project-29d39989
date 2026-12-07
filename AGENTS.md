@@ -14,7 +14,7 @@
 - Push-token persistence must check both the auth session and RPC errors; self-only FCM diagnostics use validate_only and never delete tokens or return credentials.
 - Remove a device's token under its user's RLS session before local sign-out; retain tokens on generic provider payload/project errors.
 - All push callers use shared delivery reporting; distinguish provider acceptance from actual device display and never repeat an already saved transaction on notification failure.
-- Customer repayments use an explicit payment category and a locked, authorized RPC; legacy unclassified repayments remain included in the combined balance without guessed classification.
+- Customer repayments use an explicit payment category and a locked, authorized RPC; legacy unclassified repayments remain included in the combined balance; classify them only when the customer has a single debt type, and show the rest as «سداد سابق» on customer cards.
 - Android builds use scripts/build-android.mjs and its shared configuration helpers; preserve existing native projects and consume Firebase build inputs without logging credentials, so local and CI preparation enforce the same rules.
 - Run contact permission preparation after every Capacitor sync via capacitor:sync:after and fail on invalid Android manifests, so direct Android Studio builds include the same permissions as the APK script.
 - Server code must not use SUPABASE_SERVICE_ROLE_KEY: privileged steps go in SECURITY DEFINER RPCs that check auth.uid()/roles, called with the publishable key or the user session, so the app runs on Cloudflare, Render and VPS where that key is unavailable.
