@@ -8,7 +8,7 @@
 import type { Router } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { persistPushToken } from "./push-token-registration";
-import { setAppBadge, syncAppBadgeFromDb } from "./app-badge";
+import { removeDeliveredForIds, setAppBadge, syncAppBadgeFromDb } from "./app-badge";
 import {
   notificationIdFromTag,
   parseNotificationPath,
@@ -123,6 +123,7 @@ async function handleNotificationOpen(
         _ids: [notificationId],
       });
       if (typeof remaining === "number") await setAppBadge(remaining);
+      void removeDeliveredForIds([notificationId]);
     } else if (rawPath) {
       const parsedPath = parseNotificationPath(rawPath);
       if (parsedPath) {
@@ -173,6 +174,7 @@ export async function initPushNotifications(router?: Router<any, any>) {
     if (["INITIAL_SESSION", "SIGNED_IN", "TOKEN_REFRESHED"].includes(event)) {
       setTimeout(() => {
         if (cachedDeviceToken) void saveToken(cachedDeviceToken);
+        void syncAppBadgeFromDb();
       }, 0);
     }
   });

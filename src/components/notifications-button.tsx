@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth-context";
 import { supabase } from "@/integrations/supabase/client";
-import { setAppBadge } from "@/lib/app-badge";
+import { setAppBadge, removeDeliveredForIds, clearDeliveredNotifications } from "@/lib/app-badge";
 import { parseNotificationPath } from "@/lib/notification-dedupe";
 
 type UserNotificationRow = {
@@ -130,8 +130,9 @@ export function NotificationsButton() {
 
   // شارة العدد الحقيقي للإشعارات غير المقروءة على أيقونة التطبيق
   useEffect(() => {
-    void setAppBadge(badgeTotal);
-  }, [badgeTotal]);
+    // أيقونة التطبيق تعرض الإشعارات غير المقروءة فقط، مطابقةً لقاعدة البيانات
+    void setAppBadge(unreadData.unreadCount);
+  }, [unreadData.unreadCount]);
 
   const markOneRead = async (n: UserNotificationRow) => {
     setOpen(false);
@@ -139,7 +140,8 @@ export function NotificationsButton() {
       const { data: remaining } = await supabase.rpc("mark_notifications_read", {
         _ids: [n.id],
       });
-      if (typeof remaining === "number") void setAppBadge(isSuperadmin ? remaining + counts.inactiveNetworks : remaining);
+      if (typeof remaining === "number") void setAppBadge(remaining);
+      void removeDeliveredForIds([n.id]);
       void qc.invalidateQueries({ queryKey: ["user-notifications"] });
     }
     const parsed = parseNotificationPath(n.path);
@@ -153,7 +155,8 @@ export function NotificationsButton() {
   const markAllRead = async () => {
     const { data: remaining } = await supabase.rpc("mark_notifications_read");
     const next = typeof remaining === "number" ? remaining : 0;
-    void setAppBadge(isSuperadmin ? next + counts.inactiveNetworks : next);
+    void setAppBadge(next);
+    if (next === 0) void clearDeliveredNotifications();
     void qc.invalidateQueries({ queryKey: ["user-notifications"] });
   };
 

@@ -33,7 +33,12 @@ export async function setAppBadge(count: number) {
       const support = await Badge.isSupported().catch(() => ({ isSupported: true }));
       if (support?.isSupported === false) return;
       if (n > 0) await Badge.set({ count: Math.min(n, 999) });
-      else await Badge.clear();
+      else {
+        await Badge.clear();
+        // على أغلب مشغّلات أندرويد تُحسب الشارة من الإشعارات الظاهرة في الشريط،
+        // فنزيلها عند قراءة الكل حتى تختفي الشارة فعلًا.
+        await clearDeliveredNotifications();
+      }
       return;
     }
     const nav = navigator as any;
@@ -72,5 +77,53 @@ export async function syncAppBadgeFromDb(): Promise<number> {
     return unread;
   } catch {
     return 0;
+  }
+}
+
+/** يزيل كل الإشعارات الظاهرة في شريط الهاتف (عند قراءة الكل أو تسجيل الخروج). */
+export async function clearDeliveredNotifications() {
+  if (!isNative()) return;
+  try {
+    const { PushNotifications } = await import("@capacitor/push-notifications");
+    await PushNotifications.removeAllDeliveredNotifications();
+  } catch {
+    /* ignore */
+  }
+  try {
+    const { LocalNotifications } = await import("@capacitor/local-notifications");
+    const { notifications } = await LocalNotifications.getDeliveredNotifications();
+    if (notifications.length) await LocalNotifications.removeDeliveredNotifications({ notifications });
+  } catch {
+    /* ignore */
+  }
+}
+
+/** يزيل من شريط الهاتف الإشعارات التي قُرئت داخل التطبيق فقط، فينقص عدّاد المشغّل معها. */
+export async function removeDeliveredForIds(ids: string[]) {
+  if (!isNative() || ids.length === 0) return;
+  const wanted = new Set(ids);
+  try {
+    const { PushNotifications } = await import("@capacitor/push-notifications");
+    const { notifications } = await PushNotifications.getDeliveredNotifications();
+    const match = notifications.filter((d) => {
+      const data = (d.data ?? {}) as Record<string, unknown>;
+      const nid = data["notification_id"];
+      return typeof nid === "string" && wanted.has(nid);
+    });
+    if (match.length) await PushNotifications.removeDeliveredNotifications({ notifications: match });
+  } catch {
+    /* ignore */
+  }
+  try {
+    const { LocalNotifications } = await import("@capacitor/local-notifications");
+    const { notifications } = await LocalNotifications.getDeliveredNotifications();
+    const match = notifications.filter((d) => {
+      const extra = (d.extra ?? {}) as Record<string, unknown>;
+      const nid = extra["notificationId"];
+      return typeof nid === "string" && wanted.has(nid);
+    });
+    if (match.length) await LocalNotifications.removeDeliveredNotifications({ notifications: match });
+  } catch {
+    /* ignore */
   }
 }
