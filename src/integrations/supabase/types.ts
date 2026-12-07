@@ -1275,6 +1275,7 @@ export type Database = {
           inserted: number
         }[]
       }
+      can_notify_user: { Args: { _target: string }; Returns: boolean }
       create_my_network: { Args: { _name: string }; Returns: string }
       dashboard_breakdown: { Args: Record<PropertyKey, never>; Returns: Json }
       delete_customer: {
@@ -1292,6 +1293,27 @@ export type Database = {
             Args: { _delete_card?: boolean; _sale_id: string }
             Returns: undefined
           }
+      delete_stale_device_tokens: {
+        Args: { _tokens: string[] }
+        Returns: number
+      }
+      enqueue_user_notifications: {
+        Args: {
+          _body: string
+          _dedupe_key: string
+          _kind: string
+          _network_id: string
+          _path: string
+          _tag: string
+          _title: string
+          _user_ids: string[]
+        }
+        Returns: {
+          notification_id: string
+          unread_count: number
+          user_id: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1301,12 +1323,27 @@ export type Database = {
       }
       is_active_user: { Args: { _user_id: string }; Returns: boolean }
       is_superadmin: { Args: { _uid: string }; Returns: boolean }
+      join_request_push_targets: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          agent_full_name: string
+          agent_username: string
+          network_id: string
+          request_id: string
+          token: string
+          user_id: string
+        }[]
+      }
       list_active_networks: {
         Args: Record<PropertyKey, never>
         Returns: {
           id: string
           name: string
         }[]
+      }
+      login_attempt: {
+        Args: { _account_type: string; _identifier: string; _password: string }
+        Returns: Json
       }
       login_guard_check: { Args: { _phone: string }; Returns: number }
       login_guard_record: {
@@ -1590,6 +1627,10 @@ export type Database = {
       superadmin_delete_reset_requests: {
         Args: { _ids: string[] }
         Returns: number
+      }
+      superadmin_export_network: {
+        Args: { _network_id: string }
+        Returns: Json
       }
       superadmin_networks: {
         Args: Record<PropertyKey, never>

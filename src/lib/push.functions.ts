@@ -2,10 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { FcmResult } from "./fcm.server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+
+type UserClient = SupabaseClient<Database>;
 
 type PushTargetRow = { user_id: string; token: string | null };
 
 async function persistAndDeliverPush(
+  supabase: UserClient,
   rows: PushTargetRow[],
   spec: {
     networkId?: string | null;
@@ -18,7 +23,6 @@ async function persistAndDeliverPush(
   },
 ): Promise<FcmResult> {
   const { sendFcmToTokens } = await import("./fcm.server");
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
   const tokensByUser = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -33,46 +37,32 @@ async function persistAndDeliverPush(
   const userIds = Array.from(tokensByUser.keys());
   if (userIds.length === 0) return { sent: 0, failed: 0, skipped: "no-tokens" };
 
+  // Saved under the caller's own session; the database only accepts related recipients.
   const notificationIdByUser = new Map<string, string>();
+  const unreadByUser = new Map<string, number>();
   try {
-    const insertRows = userIds.map((uid) => ({
-      user_id: uid,
-      network_id: spec.networkId ?? null,
-      kind: spec.kind,
-      title: spec.title,
-      body: spec.body,
-      path: spec.path,
-      tag: spec.tag,
-      dedupe_key: spec.dedupeKey ?? null,
-    }));
-    const { data: inserted } = await supabaseAdmin
-      .from("user_notifications")
-      .upsert(insertRows, {
-        onConflict: "user_id,dedupe_key",
-        ignoreDuplicates: true,
-      })
-      .select("id, user_id");
-    for (const r of inserted ?? []) {
-      if (r.user_id && r.id) notificationIdByUser.set(r.user_id, r.id);
+    const { data: saved } = await supabase.rpc("enqueue_user_notifications", {
+      _user_ids: userIds,
+      _network_id: spec.networkId ?? (null as unknown as string),
+      _kind: spec.kind,
+      _title: spec.title,
+      _body: spec.body,
+      _path: spec.path,
+      _tag: spec.tag,
+      _dedupe_key: spec.dedupeKey ?? (null as unknown as string),
+    });
+    for (const r of saved ?? []) {
+      if (r.user_id && r.notification_id) notificationIdByUser.set(r.user_id, r.notification_id);
+      if (r.user_id && typeof r.unread_count === "number") unreadByUser.set(r.user_id, r.unread_count);
     }
   } catch {
     /* لا نوقف إرسال Push إن تعذر حفظ سجل الإشعار */
   }
 
-  const unreadByUser = new Map<string, number>();
-  try {
-    const { data: unreadRows } = await supabaseAdmin
-      .from("user_notifications")
-      .select("user_id")
-      .in("user_id", userIds)
-      .eq("is_read", false)
-      .limit(2000);
-    for (const r of unreadRows ?? []) {
-      unreadByUser.set(r.user_id, (unreadByUser.get(r.user_id) ?? 0) + 1);
-    }
-  } catch {
-    /* fallback badge = 1 */
-  }
+  const deleteStaleTokens = async (tokens: string[]) => {
+    const { data, error } = await supabase.rpc("delete_stale_device_tokens", { _tokens: tokens });
+    return error || typeof data !== "number" ? 0 : data;
+  };
 
   const results = await Promise.all(
     userIds.map((uid) => {
@@ -87,7 +77,7 @@ async function persistAndDeliverPush(
         tag: spec.tag,
         badgeCount,
         ...(notificationId ? { notificationId } : {}),
-      });
+      }, { deleteStaleTokens });
     }),
   );
 
@@ -157,7 +147,7 @@ export const notifyNewCardRequest = createServerFn({ method: "POST" })
     });
     if (error) return { sent: 0, failed: 0, skipped: "no-access" };
     const agent = data.agentName || "مندوب";
-    return persistAndDeliverPush((rows as PushTargetRow[] | null) ?? [], {
+    return persistAndDeliverPush(context.supabase, (rows as PushTargetRow[] | null) ?? [], {
       networkId: data.networkId,
       kind: "card_request",
       title: "طلب سحب جديد",
@@ -187,7 +177,7 @@ export const notifyRequestDecision = createServerFn({ method: "POST" })
     });
     if (error) return { sent: 0, failed: 0, skipped: "no-access" };
     const approved = data.status === "APPROVED";
-    return persistAndDeliverPush((rows as PushTargetRow[] | null) ?? [], {
+    return persistAndDeliverPush(context.supabase, (rows as PushTargetRow[] | null) ?? [], {
       kind: "request_decision",
       title: approved ? "تم قبول طلبك ✅" : "تم رفض طلبك ❌",
       body: approved
@@ -212,55 +202,23 @@ export const notifyNewJoinRequest = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    const { data: req } = await supabaseAdmin
-      .from("join_requests")
-      .select("id, network_id, agent_full_name, agent_username, status")
-      .eq("agent_id", context.userId)
-      .eq("status", "PENDING")
-      .order("requested_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (!req?.network_id) return { sent: 0, failed: 0, skipped: "no-request" };
-
-    const { data: admins } = await supabaseAdmin
-      .from("user_roles")
-      .select("user_id")
-      .eq("role", "admin");
-    const adminIds = (admins ?? []).map((r) => r.user_id);
-    if (adminIds.length === 0) return { sent: 0, failed: 0, skipped: "no-admins" };
-
-    const [{ data: profs }, { data: net }] = await Promise.all([
-      supabaseAdmin
-        .from("profiles")
-        .select("id")
-        .eq("network_id", req.network_id)
-        .in("id", adminIds),
-      supabaseAdmin
-        .from("networks")
-        .select("owner_id")
-        .eq("id", req.network_id)
-        .maybeSingle(),
-    ]);
-    const targetIdSet = new Set((profs ?? []).map((p) => p.id));
-    if (net?.owner_id && adminIds.includes(net.owner_id)) targetIdSet.add(net.owner_id);
-    const targetIds = Array.from(targetIdSet);
-    if (targetIds.length === 0) return { sent: 0, failed: 0, skipped: "no-admins" };
-
-    const { data: rows } = await supabaseAdmin
-      .from("device_tokens")
-      .select("user_id, token")
-      .in("user_id", targetIds);
-    const targets: PushTargetRow[] = targetIds.flatMap<PushTargetRow>((uid) => {
-      const userTokens = (rows ?? []).filter((r) => r.user_id === uid);
-      return userTokens.length > 0
-        ? userTokens.map((r) => ({ user_id: uid, token: r.token }))
-        : [{ user_id: uid, token: null }];
-    });
+    const { data: rows, error } = await context.supabase.rpc("join_request_push_targets");
+    if (error) return { sent: 0, failed: 0, skipped: "no-access" };
+    const first = rows?.[0];
+    if (!first?.request_id || !first.network_id) return { sent: 0, failed: 0, skipped: "no-request" };
+    const req = {
+      id: first.request_id,
+      network_id: first.network_id,
+      agent_full_name: first.agent_full_name,
+      agent_username: first.agent_username,
+    };
+    const targets: PushTargetRow[] = (rows ?? [])
+      .filter((r) => !!r.user_id)
+      .map((r) => ({ user_id: r.user_id, token: r.token }));
+    if (targets.length === 0) return { sent: 0, failed: 0, skipped: "no-admins" };
 
     const who = data.fullName || req.agent_full_name || req.agent_username || "مندوب";
-    return persistAndDeliverPush(targets, {
+    return persistAndDeliverPush(context.supabase, targets, {
       networkId: req.network_id,
       kind: "join_request",
       title: "طلب انضمام جديد",
@@ -289,7 +247,7 @@ export const notifyJoinDecision = createServerFn({ method: "POST" })
     });
     if (error) return { sent: 0, failed: 0, skipped: "no-access" };
     const approved = data.status === "APPROVED";
-    return persistAndDeliverPush((rows as PushTargetRow[] | null) ?? [], {
+    return persistAndDeliverPush(context.supabase, (rows as PushTargetRow[] | null) ?? [], {
       kind: "join_decision",
       title: approved ? "تم قبول انضمامك ✅" : "تم رفض طلب الانضمام ❌",
       body: approved
@@ -326,7 +284,7 @@ export const notifyNewSale = createServerFn({ method: "POST" })
     const amount = data.price != null ? `${data.price} ﷼` : "";
     const desc = [data.packageName || "باقة", amount, data.customerName].filter(Boolean).join(" · ");
     const tag = data.saleId ? `sale-${data.saleId}` : "new-sale";
-    return persistAndDeliverPush((rows as PushTargetRow[] | null) ?? [], {
+    return persistAndDeliverPush(context.supabase, (rows as PushTargetRow[] | null) ?? [], {
       networkId: data.networkId,
       kind: "new_sale",
       title: "عملية بيع جديدة",
@@ -354,7 +312,7 @@ export const notifyNetworkAgents = createServerFn({ method: "POST" })
       _network_id: data.networkId,
     });
     if (error) return { sent: 0, failed: 0, skipped: "no-access" };
-    return persistAndDeliverPush((rows as PushTargetRow[] | null) ?? [], {
+    return persistAndDeliverPush(context.supabase, (rows as PushTargetRow[] | null) ?? [], {
       networkId: data.networkId,
       kind: "announcement",
       title: data.title,

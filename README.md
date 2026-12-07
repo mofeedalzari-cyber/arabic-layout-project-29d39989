@@ -54,10 +54,11 @@ cp .env.example .env
 
 #### متغيرات خادمية سرية (للاستضافة الذاتية فقط — لا تضعها في المتصفح ولا ترفعها إلى Git)
 
+> لا يحتاج التطبيق إلى `SUPABASE_SERVICE_ROLE_KEY` على أي استضافة؛ يكفي `SUPABASE_URL` و`SUPABASE_PUBLISHABLE_KEY`.
+
 | المتغير | الاستخدام |
 | --- | --- |
-| `SUPABASE_SERVICE_ROLE_KEY` | مطلوب للوظائف الإدارية الخادمية (مثل الاستعادة وحذف الرموز المنتهية) |
-| `FIREBASE_SERVICE_ACCOUNT` | محتوى JSON الكامل لحساب خدمة Firebase المطابق لمشروع الأندرويد لإرسال إشعارات Push |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | محتوى JSON الكامل لحساب خدمة Firebase المطابق لمشروع الأندرويد لإرسال إشعارات Push |
 
 > **مهم:** يجب أن يكون ملف `.env` غير مرفوع إلى أي مستودع عام (مضاف بالفعل في `.gitignore`).
 

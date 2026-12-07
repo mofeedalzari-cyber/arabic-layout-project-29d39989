@@ -22,7 +22,7 @@
 | `VITE_SUPABASE_PROJECT_ID` | من ملف `.env` |
 | `SUPABASE_URL` | نفس قيمة `VITE_SUPABASE_URL` |
 | `SUPABASE_PUBLISHABLE_KEY` | نفس قيمة `VITE_SUPABASE_PUBLISHABLE_KEY` |
-| `SUPABASE_SERVICE_ROLE_KEY` | من لوحة Lovable Cloud (إن لزم) |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | (سري) حساب خدمة Firebase لإرسال الإشعارات — لا حاجة لمفتاح الخدمة الإداري |
 
 ## ملاحظات
 

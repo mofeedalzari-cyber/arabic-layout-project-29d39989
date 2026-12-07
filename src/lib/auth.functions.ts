@@ -3,12 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 
-function usernameToEmail(u: string) {
-  return `${u
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]/g, "")}@wificards.local`;
-}
+import { INVALID_CREDENTIALS, UNAVAILABLE, interpretLoginVerdict } from "./login-verdict";
 
 function createServerPublishableClient() {
   const url = process.env["SUPABASE_URL"] ?? process.env["VITE_SUPABASE_URL"] ?? "";
@@ -40,92 +35,42 @@ export const signInWithPhoneOrUsername = createServerFn({ method: "POST" })
       .object({
         identifier: z.string().trim().min(1).max(60),
         password: z.string().min(1).max(128),
-        accountType: z.enum(["agent", "admin"]),
+        // The sign-in screen sends "network" for network managers; it maps to the admin role.
+        accountType: z
+          .enum(["agent", "admin", "network"])
+          .transform((v): "agent" | "admin" => (v === "network" ? "admin" : v)),
       })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const identifier = data.identifier.trim();
-    const digits = identifier.replace(/\D/g, "");
-
-    if (digits) {
-      const { data: lock } = await (supabaseAdmin.rpc as any)("login_guard_check", {
-        _phone: digits,
-      });
-      const secs = typeof lock === "number" ? lock : 0;
-      if (secs > 0) {
-        return {
-          ok: false as const,
-          error: `تم إيقاف المحاولات مؤقتًا بسبب محاولات دخول خاطئة. أعد المحاولة بعد ${Math.ceil(secs / 60)} دقيقة`,
-        };
-      }
+    // Works on any host (Lovable, Cloudflare Workers, Render, VPS): only the public key is used.
+    // Password, lockout and account-type checks run atomically in the login_attempt database function.
+    let client: ReturnType<typeof createServerPublishableClient>;
+    try {
+      client = createServerPublishableClient();
+    } catch {
+      return { ok: false as const, error: UNAVAILABLE };
     }
 
-    const recordFailure = async (message: string) => {
-      if (digits) {
-        await (supabaseAdmin.rpc as any)("login_guard_record", { _phone: digits, _ok: false });
-      }
-      return { ok: false as const, error: message };
-    };
-
-    let loginName: string | null = null;
-    if (digits) {
-      const { data: resolved, error: lookupError } = await (supabaseAdmin.rpc as any)(
-        "username_from_phone",
-        { _phone: digits },
-      );
-      if (lookupError) {
-        console.error("[auth] username_from_phone failed:", lookupError.message);
-        return { ok: false as const, error: "تعذر تسجيل الدخول، أعد المحاولة" };
-      }
-      loginName = typeof resolved === "string" && resolved ? resolved : null;
-    } else if (/^[a-zA-Z0-9._-]{3,30}$/.test(identifier)) {
-      loginName = identifier;
+    const { data: verdict, error: verdictError } = await client.rpc("login_attempt", {
+      _identifier: data.identifier.trim(),
+      _password: data.password,
+      _account_type: data.accountType,
+    });
+    if (verdictError) {
+      console.error("[auth] login_attempt failed:", verdictError.code ?? "unknown");
+      return { ok: false as const, error: UNAVAILABLE };
     }
 
-    if (!loginName) {
-      return recordFailure("رقم الجوال أو كلمة المرور غير صحيحة");
-    }
+    const outcome = interpretLoginVerdict(verdict, data.accountType);
+    if (!outcome.ok) return outcome;
 
-    const authClient = createServerPublishableClient();
-    const { data: signIn, error } = await authClient.auth.signInWithPassword({
-      email: usernameToEmail(loginName),
+    const { data: signIn, error } = await client.auth.signInWithPassword({
+      email: outcome.email,
       password: data.password,
     });
-
-    if (error || !signIn.user || !signIn.session) {
-      return recordFailure("رقم الجوال أو كلمة المرور غير صحيحة");
-    }
-
-    const { data: roles, error: rolesErr } = await supabaseAdmin
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", signIn.user.id);
-
-    if (rolesErr) {
-      return { ok: false as const, error: "تعذر التحقق من نوع الحساب، أعد المحاولة" };
-    }
-
-    const has = (r: string) => !!roles?.some((x) => x.role === r);
-    const allowed = has("superadmin")
-      ? true
-      : data.accountType === "agent"
-        ? has("agent")
-        : has("admin");
-
-    if (!allowed) {
-      return {
-        ok: false as const,
-        error:
-          data.accountType === "agent"
-            ? "هذا الحساب ليس حساب مندوب توزيع، اختر «وكيل / مدير شبكة»"
-            : "هذا الحساب ليس حساب مدير شبكة، اختر «مندوب توزيع»",
-      };
-    }
-
-    if (digits) {
-      await (supabaseAdmin.rpc as any)("login_guard_record", { _phone: digits, _ok: true });
+    if (error || !signIn.session) {
+      return { ok: false as const, error: INVALID_CREDENTIALS };
     }
 
     return {

@@ -16,3 +16,9 @@
 - [x] Add an APK build command and GitHub workflow without deleting native customizations.
 - [x] Verify preparation, dependency installation and Android compilation where tools allow; issue a revised readiness report (35 tests; native debug assembly and signature verified).
 - [ ] Verify the production-signed installed update, live host and closed-app push (blocked on the existing signing key, deployment/GitHub access and a real Android device; outside code-only readiness verification).
+
+## External hosting without the admin key
+- [x] Sign-in (phone/username, password, account type, lockout incl. simultaneous attempts) via login_attempt; no admin key.
+- [x] Notifications, stale-token cleanup and app-admin backup via authorized database functions.
+- [ ] Confirm Cloudflare auto-deploy from GitHub main and re-test live sign-in (after the platform pushes this commit).
+- [ ] Test network-manager and app-admin sign-in with real accounts (passwords only the owner has).

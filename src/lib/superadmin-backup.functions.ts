@@ -3,7 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 /**
  * نسخة احتياطية كاملة لشبكة محددة — لمدير التطبيق (superadmin) فقط.
- * تتحقق من الدور عبر عميل المستخدم ثم تستخدم صلاحيات الخدمة للقراءة.
+ * تتحقق من الدور عبر عميل المستخدم، وتقرأ البيانات عبر دالة قاعدة بيانات محمية لمدير التطبيق فقط.
  */
 export const superadminBackupNetwork = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -20,72 +20,28 @@ export const superadminBackupNetwork = createServerFn({ method: "POST" })
     if (roleErr) throw new Error(roleErr.message);
     if (!isSuper) throw new Error("غير مصرح");
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    const { data: network, error: nErr } = await supabaseAdmin
-      .from("networks")
-      .select("*")
-      .eq("id", networkId)
-      .maybeSingle();
-    if (nErr) throw new Error(nErr.message);
+    // Read under the app admin's own session; the database function re-checks the role.
+    const { data: dump, error: dumpErr } = await supabase.rpc("superadmin_export_network", {
+      _network_id: networkId,
+    });
+    if (dumpErr) {
+      throw new Error(dumpErr.message.includes("NETWORK_NOT_FOUND") ? "الشبكة غير موجودة" : "تعذر إنشاء النسخة الاحتياطية");
+    }
+    const d = (dump ?? {}) as Record<string, any>;
+    const list = (k: string): any[] => (Array.isArray(d[k]) ? d[k] : []);
+    const network = d["network"];
     if (!network) throw new Error("الشبكة غير موجودة");
-
-    const byNetwork = async (table: string) => {
-      const { data: rows, error } = await (supabaseAdmin as any)
-        .from(table)
-        .select("*")
-        .eq("network_id", networkId);
-      if (error) throw new Error(`${table}: ${error.message}`);
-      return rows ?? [];
-    };
-
-    const [packages, cards, sales, cardRequests, joinRequests, profiles, customers, mikrotiks] =
-      await Promise.all([
-        byNetwork("packages"),
-        byNetwork("cards"),
-        byNetwork("sales"),
-        byNetwork("card_requests"),
-        byNetwork("join_requests"),
-        byNetwork("profiles"),
-        byNetwork("customers"),
-        byNetwork("mikrotiks"),
-      ]);
-
-    // request_payments لا يحتوي network_id — نجمعها عبر معرفات الطلبات
-    let requestPayments: any[] = [];
-    const reqIds = (cardRequests as any[]).map((r) => r.id);
-    if (reqIds.length) {
-      const { data: rp, error } = await supabaseAdmin
-        .from("request_payments")
-        .select("*")
-        .in("request_id", reqIds);
-      if (error) throw new Error(`request_payments: ${error.message}`);
-      requestPayments = rp ?? [];
-    }
-
-    // customer_payments عبر معرفات الزبائن
-    let customerPayments: any[] = [];
-    const custIds = (customers as any[]).map((c) => c.id);
-    if (custIds.length) {
-      const { data: cp, error } = await supabaseAdmin
-        .from("customer_payments")
-        .select("*")
-        .in("customer_id", custIds);
-      if (error) throw new Error(`customer_payments: ${error.message}`);
-      customerPayments = cp ?? [];
-    }
-
-    // أدوار المناديب/المدير
-    let userRoles: any[] = [];
-    const userIds = (profiles as any[]).map((p) => p.id);
-    if (userIds.length) {
-      const { data: ur, error } = await supabaseAdmin
-        .from("user_roles")
-        .select("*")
-        .in("user_id", userIds);
-      if (error) throw new Error(`user_roles: ${error.message}`);
-      userRoles = ur ?? [];
-    }
+    const packages = list("packages");
+    const cards = list("cards");
+    const sales = list("sales");
+    const cardRequests = list("card_requests");
+    const requestPayments = list("request_payments");
+    const joinRequests = list("join_requests");
+    const profiles = list("profiles");
+    const userRoles = list("user_roles");
+    const customers = list("customers");
+    const customerPayments = list("customer_payments");
+    const mikrotiks = list("mikrotiks");
 
     return {
       exported_at: new Date().toISOString(),

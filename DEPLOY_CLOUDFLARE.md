@@ -104,12 +104,11 @@ npx wrangler deploy
 ثم أضف الأسرار الخادمية (تُحفظ مشفرة لدى Cloudflare ولا تظهر في الكود):
 
 ```bash
-# 1. المفتاح الإداري لقاعدة البيانات (للعمليات الخادمية المحمية)
-npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
-
-# 2. ملف حساب خدمة Firebase كسطر JSON كامل (من نفس مشروع Firebase المعتمد لتطبيق الأندرويد)
-npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
+# ملف حساب خدمة Firebase كسطر JSON كامل (من نفس مشروع Firebase المعتمد لتطبيق الأندرويد)
+npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON
 ```
+
+> **لا حاجة إلى `SUPABASE_SERVICE_ROLE_KEY`:** تسجيل الدخول والإشعارات والنسخ الاحتياطي لمدير التطبيق تعمل بالمفتاح العام فقط؛ التحقق من كلمة المرور والقفل بعد المحاولات الخاطئة والصلاحيات يتم داخل دوال قاعدة بيانات محمية. يكفي ضبط المتغيرين العامين `SUPABASE_URL` و`SUPABASE_PUBLISHABLE_KEY` (في `vars` أو من لوحة Cloudflare).
 
 > لإرسال إشعارات Push بنجاح، يجب أن يكون `project_id` داخل `FIREBASE_SERVICE_ACCOUNT` مطابقًا تمامًا لمشروع Firebase الموجود في ملف `google-services.json` داخل تطبيق الأندرويد.
 

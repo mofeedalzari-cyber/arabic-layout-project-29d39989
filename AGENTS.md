@@ -17,4 +17,7 @@
 - Customer repayments use an explicit payment category and a locked, authorized RPC; legacy unclassified repayments remain included in the combined balance without guessed classification.
 - Android builds use scripts/build-android.mjs and its shared configuration helpers; preserve existing native projects and consume Firebase build inputs without logging credentials, so local and CI preparation enforce the same rules.
 - Run contact permission preparation after every Capacitor sync via capacitor:sync:after and fail on invalid Android manifests, so direct Android Studio builds include the same permissions as the APK script.
+- Server code must not use SUPABASE_SERVICE_ROLE_KEY: privileged steps go in SECURITY DEFINER RPCs that check auth.uid()/roles, called with the publishable key or the user session, so the app runs on Cloudflare, Render and VPS where that key is unavailable.
+- Sign-in verifies password, lockout and role atomically in login_attempt; login_guard_* stay service-role only so no caller can clear a lockout.
+- New Edge Functions are not created on this stack; the karti-login Edge Function from PR #2 was superseded by login_attempt.
 mofeed

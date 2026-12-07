@@ -92,6 +92,20 @@
       "when": 1796414174939,
       "tag": "0012_harden_security_access_and_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796647342798,
+      "tag": "0013_external_host_auth_and_push_rpcs",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796647444469,
+      "tag": "0014_fix_login_attempt_unknown_account",
+      "breakpoints": true
     }
   ]
 }

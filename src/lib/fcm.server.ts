@@ -169,22 +169,14 @@ async function getAccessToken(sa: ServiceAccount): Promise<string> {
   return cachedToken.value;
 }
 
-async function deleteStaleTokens(tokens: string[]): Promise<number> {
-  if (tokens.length === 0) return 0;
-  try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.from("device_tokens").delete().in("token", tokens);
-    if (error) return 0;
-    return tokens.length;
-  } catch {
-    return 0;
-  }
-}
-
 export async function sendFcmToTokens(
   tokens: string[],
   payload: FcmPayload,
-  options: { validateOnly?: boolean } = {},
+  options: {
+    validateOnly?: boolean;
+    /** Removes tokens Firebase reported UNREGISTERED, using the caller's own authorized session. */
+    deleteStaleTokens?: (tokens: string[]) => Promise<number>;
+  } = {},
 ): Promise<FcmResult> {
   const unique = Array.from(new Set(tokens.filter(Boolean)));
   if (unique.length === 0) return { sent: 0, failed: 0, skipped: "no-tokens" };
@@ -238,7 +230,10 @@ export async function sendFcmToTokens(
     }),
   );
 
-  const staleDeleted = options.validateOnly ? 0 : await deleteStaleTokens(stale);
+  let staleDeleted = 0;
+  if (!options.validateOnly && stale.length > 0 && options.deleteStaleTokens) {
+    staleDeleted = await options.deleteStaleTokens(stale).catch(() => 0);
+  }
 
   return {
     sent,
