@@ -23,8 +23,7 @@ function walk(dir) {
 
 function ensureManifestPermissions() {
   if (!existsSync(manifestPath)) {
-    console.log("لم يتم العثور على AndroidManifest.xml — تخطيت أذونات جهات الاتصال.");
-    return;
+    throw new Error("لم يتم العثور على AndroidManifest.xml؛ لا يمكن تجهيز صلاحيات جهات الاتصال.");
   }
 
   let manifest = read(manifestPath);
@@ -32,12 +31,18 @@ function ensureManifestPermissions() {
     '<uses-permission android:name="android.permission.READ_CONTACTS" />',
     '<uses-permission android:name="android.permission.WRITE_CONTACTS" />',
   ];
-  const missing = permissions.filter((permission) => !manifest.includes(permission));
+  const missing = permissions.filter((permission) => {
+    const name = permission.match(/android:name="([^"]+)"/)?.[1];
+    return !name || !new RegExp(`<uses-permission\\b[^>]*android:name=["']${name.replaceAll(".", "\\.")}["'][^>]*/?>`).test(manifest);
+  });
   if (missing.length === 0) {
     console.log("أذونات جهات الاتصال موجودة مسبقاً.");
     return;
   }
 
+  if (!/<application\b/.test(manifest)) {
+    throw new Error("ملف AndroidManifest.xml غير صالح؛ تعذر إضافة صلاحيات جهات الاتصال.");
+  }
   manifest = manifest.replace(/<application\b/, `${missing.join("\n    ")}\n\n    <application`);
   write(manifestPath, manifest);
   console.log("تمت إضافة أذونات جهات الاتصال إلى AndroidManifest.xml.");

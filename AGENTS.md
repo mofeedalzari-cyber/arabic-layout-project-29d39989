@@ -16,3 +16,4 @@
 - All push callers use shared delivery reporting; distinguish provider acceptance from actual device display and never repeat an already saved transaction on notification failure.
 - Customer repayments use an explicit payment category and a locked, authorized RPC; legacy unclassified repayments remain included in the combined balance without guessed classification.
 - Android builds use scripts/build-android.mjs and its shared configuration helpers; preserve existing native projects and consume Firebase build inputs without logging credentials, so local and CI preparation enforce the same rules.
+- Run contact permission preparation after every Capacitor sync via capacitor:sync:after and fail on invalid Android manifests, so direct Android Studio builds include the same permissions as the APK script.

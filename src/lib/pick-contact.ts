@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { contactErrorMessage } from "./contact-error";
 
 export interface PickedContact {
   name: string;
@@ -60,7 +61,7 @@ export async function pickContact(): Promise<PickContactResult> {
             "إضافة جهات الاتصال غير مسجلة في نسخة APK الحالية — أعد بناء التطبيق بعد تشغيل npx cap sync android",
         };
       }
-      return { ok: false, error: "failed", message: msg || "فشل الوصول لجهات الاتصال" };
+      return { ok: false, error: "failed", message: contactErrorMessage(err) };
     }
   }
 
