@@ -77,6 +77,15 @@ function rpcError(e: { message?: string } | null) {
   return "تعذر تنفيذ العملية";
 }
 
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "due" }) {
+  return (
+    <div className={`rounded-md border p-2 min-w-0 ${tone === "due" ? "border-destructive/40 bg-destructive/5" : "bg-muted/30"}`}>
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className={`text-sm font-bold tabular-nums truncate ${tone === "due" ? "text-destructive" : ""}`}>{value}</div>
+    </div>
+  );
+}
+
 export function CommissionsPanel({ mode }: { mode: "super" | "owner" }) {
   const qc = useQueryClient();
   const [range, setRange] = useState<CommissionRange>("month");
@@ -194,13 +203,13 @@ export function CommissionsPanel({ mode }: { mode: "super" | "owner" }) {
 
       <div className="grid gap-2 sm:grid-cols-2">
         {[...totalsByCur.entries()].map(([cur, t]) => (
-          <Card key={cur} className="p-3 text-sm space-y-1">
+          <Card key={cur} className="p-3 text-sm space-y-2">
             <div className="font-bold">الإجمالي بعملة {cur}</div>
-            <div className="grid grid-cols-2 gap-1">
-              <span>المبيعات: {money(t.sales, cur)}</span>
-              <span>العمولات: {money(t.com, cur)}</span>
-              <span>المسدد: {money(t.paid, cur)}</span>
-              <span className="font-bold text-destructive">المستحق الكلي: {money(t.due, cur)}</span>
+            <div className="grid grid-cols-2 gap-2">
+              <Stat label="المبيعات" value={money(t.sales, cur)} />
+              <Stat label="العمولات" value={money(t.com, cur)} />
+              <Stat label="المسدد" value={money(t.paid, cur)} />
+              <Stat label="المستحق الكلي" value={money(t.due, cur)} tone="due" />
             </div>
           </Card>
         ))}
@@ -230,13 +239,13 @@ export function CommissionsPanel({ mode }: { mode: "super" | "owner" }) {
                 </div>
               )}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1 text-xs">
-              <span>عدد المبيعات: {n(r.sales_count)}</span>
-              <span>المبيعات: {money(r.sales_total, r.currency)}</span>
-              <span>العمولة: {money(r.commission_total, r.currency)}</span>
-              <span>نصيب الشبكة: {money(r.owner_share, r.currency)}</span>
-              <span>المسدد في الفترة: {money(r.paid_total, r.currency)}</span>
-              <span className="font-bold text-destructive">المستحق الكلي: {money(r.due_total, r.currency)}</span>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <Stat label="عدد المبيعات" value={String(n(r.sales_count))} />
+              <Stat label="المبيعات" value={money(r.sales_total, r.currency)} />
+              <Stat label="العمولة" value={money(r.commission_total, r.currency)} />
+              <Stat label="نصيب الشبكة" value={money(r.owner_share, r.currency)} />
+              <Stat label="المسدد في الفترة" value={money(r.paid_total, r.currency)} />
+              <Stat label="المستحق الكلي" value={money(r.due_total, r.currency)} tone="due" />
             </div>
           </Card>
         ))}
@@ -244,7 +253,7 @@ export function CommissionsPanel({ mode }: { mode: "super" | "owner" }) {
 
       <Card className="p-3 space-y-2">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-          <div className="font-bold">التقارير</div>
+          <div className="font-bold">التقارير الدورية</div>
           <Tabs value={report} onValueChange={(v) => setReport(v as typeof report)} dir="rtl">
             <TabsList>
               <TabsTrigger value="day">يومي</TabsTrigger>
@@ -255,26 +264,26 @@ export function CommissionsPanel({ mode }: { mode: "super" | "owner" }) {
           </Tabs>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="w-full text-xs tabular-nums border-collapse">
             <thead>
-              <tr className="text-muted-foreground text-right">
-                <th className="p-1">الفترة</th>
-                {mode === "super" && <th className="p-1">الشبكة</th>}
-                <th className="p-1">المبيعات</th>
-                <th className="p-1">العمولة</th>
-                <th className="p-1">المسدد</th>
+              <tr className="bg-muted text-muted-foreground text-right">
+                <th className="p-2 font-semibold whitespace-nowrap">الفترة</th>
+                {mode === "super" && <th className="p-2 font-semibold whitespace-nowrap">الشبكة</th>}
+                <th className="p-2 font-semibold whitespace-nowrap">المبيعات</th>
+                <th className="p-2 font-semibold whitespace-nowrap">العمولة</th>
+                <th className="p-2 font-semibold whitespace-nowrap">المسدد</th>
               </tr>
             </thead>
             <tbody>
               {(periodic.data ?? []).map((p) => (
-                <tr key={`${p.bucket}-${p.network_id}-${p.currency}`} className="border-t">
-                  <td className="p-1">{p.bucket}</td>
-                  {mode === "super" && <td className="p-1">{p.network_name}</td>}
-                  <td className="p-1">
+                <tr key={`${p.bucket}-${p.network_id}-${p.currency}`} className="border-t even:bg-muted/40">
+                  <td className="p-2 whitespace-nowrap">{p.bucket}</td>
+                  {mode === "super" && <td className="p-2 whitespace-nowrap">{p.network_name}</td>}
+                  <td className="p-2 whitespace-nowrap">
                     {money(p.sales_total, p.currency)} ({n(p.sales_count)})
                   </td>
-                  <td className="p-1">{money(p.commission_total, p.currency)}</td>
-                  <td className="p-1">{money(p.paid_total, p.currency)}</td>
+                  <td className="p-2 whitespace-nowrap">{money(p.commission_total, p.currency)}</td>
+                  <td className="p-2 whitespace-nowrap">{money(p.paid_total, p.currency)}</td>
                 </tr>
               ))}
             </tbody>
