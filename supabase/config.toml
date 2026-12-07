@@ -1,1 +1,5 @@
 project_id = "tbzuirbxsanojralqlvv"
+
+# Public sign-in endpoint; validates credentials and roles in the function.
+[functions.karti-login]
+verify_jwt = false

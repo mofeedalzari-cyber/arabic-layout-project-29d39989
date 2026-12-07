@@ -45,6 +45,33 @@ export const signInWithPhoneOrUsername = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
+    // External hosts do not have Lovable's managed service role secret.
+    // Call only the dedicated login function on the configured project's API origin.
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
+      const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+      const unavailable = { ok: false as const, error: "خدمة تسجيل الدخول غير متاحة مؤقتًا، أعد المحاولة" };
+      if (!url || !key) return unavailable;
+      try {
+        const endpoint = new URL("/functions/v1/karti-login", url);
+        if (endpoint.protocol !== "https:") return unavailable;
+        const headers: Record<string, string> = { "Content-Type": "application/json", apikey: key };
+        if (!key.startsWith("sb_")) headers.Authorization = `Bearer ${key}`;
+        const response = await fetch(endpoint, {
+          method: "POST", headers, body: JSON.stringify(data),
+          redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15000),
+        });
+        if (!response.ok) return unavailable;
+        const result = z.discriminatedUnion("ok", [
+          z.object({ ok: z.literal(true), access_token: z.string().min(1), refresh_token: z.string().min(1) }),
+          z.object({ ok: z.literal(false), error: z.string().max(300) }),
+        ]).safeParse(await response.json());
+        return result.success ? result.data : unavailable;
+      } catch {
+        return unavailable;
+      }
+    }
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const identifier = data.identifier.trim();
     const digits = identifier.replace(/\D/g, "");
