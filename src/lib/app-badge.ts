@@ -41,13 +41,14 @@ export async function setAppBadge(count: number) {
     if (isNative()) {
       const Badge = await nativeBadge();
       const support = await Badge.isSupported().catch(() => ({ isSupported: true }));
-      if (support?.isSupported === false) return;
-      if (n > 0) await Badge.set({ count: n });
-      else {
-        await Badge.clear();
+      if (n === 0) {
+        if (support?.isSupported !== false) await Badge.clear();
         // على أغلب مشغّلات أندرويد تُحسب الشارة من الإشعارات الظاهرة في الشريط،
         // فنزيلها عند قراءة الكل حتى تختفي الشارة فعلًا.
         await clearDeliveredNotifications();
+      } else {
+        if (support?.isSupported === false) return;
+        await Badge.set({ count: n });
       }
       return;
     }
