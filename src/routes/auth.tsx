@@ -74,7 +74,7 @@ function AuthPage() {
 
   const [loginPhone, setLoginPhone] = useState("");
   const [loginP, setLoginP] = useState("");
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(false);
 
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotPhone, setForgotPhone] = useState("");
@@ -85,31 +85,39 @@ function AuthPage() {
     if (!loading && user) navigate({ to: "/app" });
   }, [loading, user, navigate]);
 
-  // تذكر بيانات الدخول على نفس الجهاز
+  // تذكر المعرّف ونوع الحساب فقط؛ لا نخزن كلمات المرور.
   useEffect(() => {
     try {
       const raw = localStorage.getItem(REMEMBER_KEY);
       if (!raw) return;
+      // إزالة القيمة القديمة أولاً، حتى إذا تعذر تحليلها أو حفظ البديل.
+      localStorage.removeItem(REMEMBER_KEY);
       const saved = JSON.parse(raw) as {
-        phone?: string;
-        password?: string;
-        accountType?: AccountType;
-      };
-      if (saved.phone) setLoginPhone(saved.phone);
-      if (saved.password) setLoginP(saved.password);
-      if (saved.accountType === "agent" || saved.accountType === "network")
-        setAccountType(saved.accountType);
+        phone?: unknown;
+        accountType?: unknown;
+      } | null;
+      if (!saved || typeof saved !== "object") return;
+      const phone = typeof saved.phone === "string" ? saved.phone : "";
+      const type = saved.accountType === "agent" || saved.accountType === "network"
+        ? saved.accountType
+        : "agent";
+      if (phone) {
+        setLoginPhone(phone);
+        setAccountType(type);
+        setRemember(true);
+        localStorage.setItem(REMEMBER_KEY, JSON.stringify({ phone, accountType: type }));
+      }
     } catch {
-      /* ignore */
+      /* Storage unavailable or invalid; do not prevent login. */
     }
   }, []);
 
-  function persistCredentials() {
+  function persistIdentifier() {
     try {
       if (remember) {
         localStorage.setItem(
           REMEMBER_KEY,
-          JSON.stringify({ phone: loginPhone, password: loginP, accountType }),
+          JSON.stringify({ phone: loginPhone, accountType }),
         );
       } else {
         localStorage.removeItem(REMEMBER_KEY);
@@ -145,7 +153,7 @@ function AuthPage() {
         return;
       }
 
-      persistCredentials();
+      persistIdentifier();
       toast.success("تم تسجيل الدخول");
       navigate({ to: "/app" });
     } catch (error) {
@@ -254,7 +262,7 @@ function AuthPage() {
                   }}
                   className="h-4 w-4 accent-[#12a05f]"
                 />
-                تذكر بياناتي
+                تذكر رقم الجوال
               </label>
               <button
                 type="button"
