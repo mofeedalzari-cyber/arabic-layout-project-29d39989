@@ -21,4 +21,4 @@
 - Sign-in verifies password, lockout and role atomically in login_attempt; login_guard_* stay service-role only so no caller can clear a lockout.
 - New Edge Functions are not created on this stack; the karti-login Edge Function from PR #2 was superseded by login_attempt.
 mofeed
-- Commissions are computed only by sales triggers into commission_entries (one 'commission' per sale; reversals only when app.commission_refund is set by admin_reverse_sale/delete_sale, so wipes/resets/restores keep commission owed); tables are read-only to clients and written via superadmin RPCs.
+- App commissions were removed at the owner's request (UI and sales triggers dropped in 0016); old commission tables are kept read-only as history.

@@ -35,12 +35,12 @@ describe("buildFcmMessage", () => {
       notificationId: "notif-123",
     });
     equal(msg.message.android.priority, "HIGH");
-    equal(msg.message.android.notification.channel_id, "karti_requests");
-    equal(msg.message.android.notification.notification_count, 5);
-    equal(msg.message.android.notification.visibility, "PUBLIC");
-    equal(msg.message.android.notification.default_sound, true);
-    equal(msg.message.android.notification.default_vibrate_timings, true);
-    equal(msg.message.android.notification.tag, "req-1");
+    equal(msg.message.android.notification!.channel_id, "karti_requests");
+    equal(msg.message.android.notification!.notification_count, 5);
+    equal(msg.message.android.notification!.visibility, "PUBLIC");
+    equal(msg.message.android.notification!.default_sound, true);
+    equal(msg.message.android.notification!.default_vibrate_timings, true);
+    equal(msg.message.android.notification!.tag, "req-1");
     equal(msg.message.apns.payload.aps.badge, 5);
     equal(msg.message.data.badge, "5");
     equal(msg.message.data.path, "/app/requests");
