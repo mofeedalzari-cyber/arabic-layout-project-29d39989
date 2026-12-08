@@ -55,7 +55,6 @@ import {
   Download,
 } from "lucide-react";
 
-import { CommissionsPanel } from "@/components/commissions-panel";
 import { RevealText } from "@/components/reveal-text";
 import { superadminBackupNetwork } from "@/lib/superadmin-backup.functions";
 
@@ -300,17 +299,12 @@ function SuperAdminPageInner() {
       </div>
 
       <Tabs defaultValue="networks" className="mt-4" dir="rtl">
-        <TabsList dir="rtl" className="grid grid-cols-5 w-full">
+        <TabsList dir="rtl" className="grid grid-cols-4 w-full">
           <TabsTrigger value="networks">الشبكات</TabsTrigger>
-          <TabsTrigger value="commissions">العمولات</TabsTrigger>
           <TabsTrigger value="agents">المناديب</TabsTrigger>
           <TabsTrigger value="packages">الباقات</TabsTrigger>
           <TabsTrigger value="cards">الكروت</TabsTrigger>
         </TabsList>
-
-        <TabsContent value="commissions" className="mt-3">
-          <CommissionsPanel mode="super" />
-        </TabsContent>
 
         <TabsContent value="networks" className="mt-3 space-y-3">
           <div className="flex flex-wrap gap-2 items-center">

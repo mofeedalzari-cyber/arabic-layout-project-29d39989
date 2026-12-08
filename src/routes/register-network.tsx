@@ -3,8 +3,6 @@ import { useEffect, useState } from "react";
 import { Bike, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { CommissionTerms } from "@/components/commissions-panel";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, usernameToEmail } from "@/lib/auth-context";
 import {
@@ -55,7 +53,6 @@ function NetworkRegisterPage() {
   const [regNet, setRegNet] = useState("");
   const [regP, setRegP] = useState("");
   const [regP2, setRegP2] = useState("");
-  const [terms, setTerms] = useState(false);
 
   useEffect(() => {
     if (!loading && user) navigate({ to: "/app" });
@@ -70,7 +67,6 @@ function NetworkRegisterPage() {
     if (!regNet.trim()) return toast.error("أدخل اسم الشبكة");
     if (!p.success) return toast.error(p.error.issues[0].message);
     if (regP !== regP2) return toast.error("كلمة المرور غير متطابقة");
-    if (!terms) return toast.error("يجب الموافقة على شروط العمولة");
 
     const username = `u${ph.data.replace(/\D/g, "")}`.slice(0, 30);
     setBusy(true);
@@ -85,7 +81,6 @@ function NetworkRegisterPage() {
           phone: ph.data,
           account_type: "network",
           network_name: regNet.trim(),
-          commission_terms_accepted: "true",
         },
       },
     });
@@ -171,15 +166,6 @@ function NetworkRegisterPage() {
               placeholder="تأكيد كلمة المرور"
               autoComplete="new-password"
             />
-
-            <div className="rounded-2xl border p-3 space-y-2 text-right">
-              <div className="text-sm font-bold">شروط عمولة التطبيق</div>
-              <CommissionTerms />
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={terms} onCheckedChange={(v) => setTerms(v === true)} aria-label="أوافق على شروط العمولة" />
-                أوافق على نسبة العمولة وشروطها
-              </label>
-            </div>
 
             <Button
               type="submit"
