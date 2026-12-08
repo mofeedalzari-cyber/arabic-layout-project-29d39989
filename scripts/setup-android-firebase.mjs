@@ -10,6 +10,7 @@
 //   3) يفعّل إضافة google-services في build.gradle (الجذر + التطبيق)
 //   4) يضيف إذن POST_NOTIFICATIONS وقناة الإشعارات الافتراضية إلى AndroidManifest
 //   5) يعيد إضافة روابط App Links بنفس رابط الإنتاج الحالي
+//   6) يضيف إعداد توقيع إصدار يعتمد فقط على متغيرات البيئة، بلا أسرار في Git
 //
 // الاستخدام: node scripts/setup-android-firebase.mjs
 //   (يُنفَّذ تلقائيًا من build-android.ps1 بعد npx cap add android)
@@ -142,13 +143,47 @@ function ensureRootGradle() {
 
 function ensureAppGradle() {
   let source = read(appGradlePath);
+  const signingVariables = `def kartiKeystorePath = System.getenv('KARTI_KEYSTORE_PATH')
+def kartiKeystorePassword = System.getenv('KARTI_KEYSTORE_PASSWORD')
+def kartiKeyAlias = System.getenv('KARTI_KEY_ALIAS') ?: 'karti'
+def kartiKeyPassword = System.getenv('KARTI_KEY_PASSWORD') ?: kartiKeystorePassword`;
+  const signingConfig = `    signingConfigs {
+        release {
+            if (kartiKeystorePath && kartiKeystorePassword) {
+                storeFile file(kartiKeystorePath)
+                storePassword kartiKeystorePassword
+                keyAlias kartiKeyAlias
+                keyPassword kartiKeyPassword
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+`;
+
+  if (!source.includes("def kartiKeystorePath = System.getenv('KARTI_KEYSTORE_PATH')")) {
+    source = source.replace(/(apply plugin: 'com\.android\.application'\s*)/, `$1\n${signingVariables}\n`);
+  }
+  if (!/\bsigningConfigs\s*\{/.test(source)) {
+    source = source.replace(/(\n\s*buildTypes\s*\{)/, `\n${signingConfig}$1`);
+  }
+  if (!source.includes("signingConfig signingConfigs.release")) {
+    source = source.replace(
+      /(buildTypes\s*\{\s*release\s*\{)/,
+      `$1\n            if (kartiKeystorePath && kartiKeystorePassword) {\n                signingConfig signingConfigs.release\n            }`,
+    );
+  }
+
   if (!source.includes(`apply plugin: 'com.google.gms.google-services'`)) {
     source = `${source.trimEnd()}\n\napply plugin: 'com.google.gms.google-services'\n`;
-    write(appGradlePath, source);
     ok("أُفعّلت إضافة google-services في android/app/build.gradle.");
   } else {
     ok("إضافة google-services مفعّلة في android/app/build.gradle.");
   }
+
+  write(appGradlePath, source);
+  ok("إعداد توقيع الإصدار يعتمد على KARTI_KEYSTORE_* دون حفظ أسرار في Android.");
 
   source = read(appGradlePath);
   if (/com\.google\.firebase:firebase-messaging/.test(source)) {
