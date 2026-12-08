@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as DeleteAccountRouteImport } from './routes/delete-account'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RegisterAgentRouteImport } from './routes/register-agent'
 import { Route as RegisterNetworkRouteImport } from './routes/register-network'
 import { Route as AppIndexRouteImport } from './routes/app.index'
@@ -49,6 +51,16 @@ const AppRoute = AppRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeleteAccountRoute = DeleteAccountRouteImport.update({
+  id: '/delete-account',
+  path: '/delete-account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegisterAgentRoute = RegisterAgentRouteImport.update({
@@ -171,6 +183,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/auth': typeof AuthRoute
+  '/delete-account': typeof DeleteAccountRoute
+  '/privacy': typeof PrivacyRoute
   '/register-agent': typeof RegisterAgentRoute
   '/register-network': typeof RegisterNetworkRoute
   '/app/admin-cabin': typeof AppAdminCabinRoute
@@ -198,6 +212,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/delete-account': typeof DeleteAccountRoute
+  '/privacy': typeof PrivacyRoute
   '/register-agent': typeof RegisterAgentRoute
   '/register-network': typeof RegisterNetworkRoute
   '/app/admin-cabin': typeof AppAdminCabinRoute
@@ -226,6 +242,8 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/auth': typeof AuthRoute
+  '/delete-account': typeof DeleteAccountRoute
+  '/privacy': typeof PrivacyRoute
   '/register-agent': typeof RegisterAgentRoute
   '/register-network': typeof RegisterNetworkRoute
   '/app/admin-cabin': typeof AppAdminCabinRoute
@@ -256,6 +274,8 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/auth'
+    | '/delete-account'
+    | '/privacy'
     | '/register-agent'
     | '/register-network'
     | '/app/admin-cabin'
@@ -283,6 +303,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/delete-account'
+    | '/privacy'
     | '/register-agent'
     | '/register-network'
     | '/app/admin-cabin'
@@ -310,6 +332,8 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/auth'
+    | '/delete-account'
+    | '/privacy'
     | '/register-agent'
     | '/register-network'
     | '/app/admin-cabin'
@@ -339,6 +363,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   AuthRoute: typeof AuthRoute
+  DeleteAccountRoute: typeof DeleteAccountRoute
+  PrivacyRoute: typeof PrivacyRoute
   RegisterAgentRoute: typeof RegisterAgentRoute
   RegisterNetworkRoute: typeof RegisterNetworkRoute
 }
@@ -364,6 +390,20 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/delete-account': {
+      id: '/delete-account'
+      path: '/delete-account'
+      fullPath: '/delete-account'
+      preLoaderRoute: typeof DeleteAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/register-agent': {
@@ -594,6 +634,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRoute,
+  DeleteAccountRoute: DeleteAccountRoute,
+  PrivacyRoute: PrivacyRoute,
   RegisterAgentRoute: RegisterAgentRoute,
   RegisterNetworkRoute: RegisterNetworkRoute,
 }

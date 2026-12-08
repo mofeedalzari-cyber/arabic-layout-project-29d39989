@@ -1466,6 +1466,7 @@ export type Database = {
         Args: { _payment_id: string }
         Returns: undefined
       }
+      delete_my_account: { Args: { _password: string }; Returns: Json }
       delete_my_orders: { Args: { _ids: string[] }; Returns: number }
       delete_sale:
         | { Args: { _sale_id: string }; Returns: undefined }

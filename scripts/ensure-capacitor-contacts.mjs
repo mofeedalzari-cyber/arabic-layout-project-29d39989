@@ -27,9 +27,15 @@ function ensureManifestPermissions() {
   }
 
   let manifest = read(manifestPath);
+  // Karti only reads one picked contact; never request write access (Play policy).
+  const stripped = manifest.replace(/[ \t]*<uses-permission\b[^>]*android:name=["']android\.permission\.WRITE_CONTACTS["'][^>]*\/?>\s*\n?/g, "");
+  if (stripped !== manifest) {
+    manifest = stripped;
+    write(manifestPath, manifest);
+    console.log("تمت إزالة صلاحية تعديل جهات الاتصال غير المستخدمة.");
+  }
   const permissions = [
     '<uses-permission android:name="android.permission.READ_CONTACTS" />',
-    '<uses-permission android:name="android.permission.WRITE_CONTACTS" />',
   ];
   const missing = permissions.filter((permission) => {
     const name = permission.match(/android:name="([^"]+)"/)?.[1];

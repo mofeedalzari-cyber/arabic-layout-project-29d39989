@@ -22,3 +22,5 @@
 - New Edge Functions are not created on this stack; the karti-login Edge Function from PR #2 was superseded by login_attempt.
 mofeed
 - App commissions were removed at the owner's request (UI and sales triggers dropped in 0016); old commission tables are kept read-only as history.
+- Self account deletion goes through the delete_my_account RPC (password check, deactivate + ban, keep financial rows) so no service-role key or row deletion is needed.
+- Android requests READ_CONTACTS only; ensure-capacitor-contacts strips WRITE_CONTACTS because the app only reads one picked contact (Play policy).

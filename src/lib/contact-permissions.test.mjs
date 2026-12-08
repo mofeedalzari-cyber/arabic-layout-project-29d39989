@@ -8,19 +8,19 @@ import { spawnSync } from "node:child_process";
 const script = fileURLToPath(new URL("../../scripts/ensure-capacitor-contacts.mjs", import.meta.url));
 
 describe("Android contact permissions", () => {
-  test("preparation installs READ_CONTACTS and WRITE_CONTACTS exactly once and preserves existing permissions", () => {
+  test("preparation installs READ_CONTACTS exactly once, never WRITE_CONTACTS, and preserves existing permissions", () => {
     const root = mkdtempSync(join(tmpdir(), "karti-contacts-"));
     const folder = join(root, "android/app/src/main");
     mkdirSync(folder, { recursive: true });
     const path = join(folder, "AndroidManifest.xml");
-    writeFileSync(path, '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><application /></manifest>');
+    writeFileSync(path, '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.WRITE_CONTACTS" /><application /></manifest>');
     try {
       for (let i = 0; i < 2; i++) {
         expect(spawnSync(process.execPath, [script], { cwd: root }).status).toBe(0);
       }
       const manifest = readFileSync(path, "utf8");
       expect(manifest.match(/android.permission.READ_CONTACTS/g)?.length).toBe(1);
-      expect(manifest.match(/android.permission.WRITE_CONTACTS/g)?.length).toBe(1);
+      expect(manifest).not.toContain("WRITE_CONTACTS");
       expect(manifest).toContain('android:name="android.permission.INTERNET"');
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
