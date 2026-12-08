@@ -41,3 +41,9 @@ www/
 .env
 .env.*
 !.env.example
+
+# Local release material and signing credentials (never commit)
+*.jks
+*.keystore
+release-output/
+backups/

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.mofeed.karti",
+      "sha256_cert_fingerprints": [
+        "09:82:0D:66:D4:44:FD:4B:F3:59:B7:A4:67:B4:9D:43:67:45:DC:E2:EC:47:07:51:42:2D:25:F6:D0:6E:44:C4"
+      ]
+    }
+  }
+]
