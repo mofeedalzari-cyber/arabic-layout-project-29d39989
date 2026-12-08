@@ -14,7 +14,8 @@
     "prepare:android": "node scripts/build-android.mjs --prepare-only",
     "capacitor:sync:after": "node scripts/ensure-capacitor-contacts.mjs && node scripts/setup-android-firebase.mjs",
     "build:apk": "node scripts/build-android.mjs",
-    "build:apk:release": "node scripts/build-android.mjs --release"
+    "build:apk:release": "node scripts/build-android.mjs --release",
+    "build:aab": "node scripts/build-android.mjs --release --bundle"
   },
   "engines": {
     "node": ">=22.0.0"
