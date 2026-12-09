@@ -1,0 +1,29 @@
+{
+  "status": "design-only-not-connected",
+  "timezone": "UTC",
+  "schedule_examples": {
+    "daily": "02:00",
+    "weekly": "Sunday 03:00",
+    "monthly": "1st 04:00"
+  },
+  "retention_examples": {
+    "daily": 14,
+    "weekly": 8,
+    "monthly": 12
+  },
+  "scope_required": [
+    "database",
+    "auth",
+    "schema",
+    "storage-bytes",
+    "provider-config-inventory"
+  ],
+  "encryption": "owner-managed public-key encryption; keys outside application",
+  "restore_requires": [
+    "identity recheck",
+    "recent verified backup",
+    "isolated recovery",
+    "financial comparison",
+    "owner production approval"
+  ]
+}

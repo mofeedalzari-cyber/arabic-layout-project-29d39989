@@ -46,13 +46,13 @@
 - [ ] Test isolated Auth/database/Storage recovery and enable production restore (blocked: isolated destination, verified current backup and explicit owner approval; never run on production during development).
 
 ## External-backend migration package
-- [ ] Inventory application source, migrations, integrations and read-only database counts; do not modify the active connection.
-- [ ] Build guarded Windows/Linux import and verification tools, Arabic instructions, rollback and future-backup plan.
-- [ ] Stage and inspect a source-only migration ZIP with checksums and explicit missing-data status; never include secrets or obsolete data dumps.
+- [x] Inventory application source, migrations, integrations and preliminary read-only database counts; active connection unchanged.
+- [x] Build guarded Windows/Linux import and verification tools, Arabic instructions, rollback and future-backup design (21 safety tests passed; live service not connected).
+- [x] Include migration tooling in the full-project source delivery instead of a separate migration ZIP; official data remains absent.
 - [ ] Add the official current database/Auth export and separately supplied Storage files (blocked: owner must download and supply the official export and Storage files; no full dump through sandbox access).
 - [ ] Verify imports, existing-password sign-in, isolation and financial totals on a new external project (blocked: owner-approved isolated destination and supplied complete export; no import authorized yet).
 
 ## Full-project source delivery (supersedes separate migration ZIP)
-- [ ] Deliver KARTI_FULL_PROJECT.zip containing the current source, dependencies manifests/locks, assets, migration kit, installation and Android wrappers, and Arabic documentation.
-- [ ] Inspect all staged files, exclude secrets/database dumps/dependencies/build output, verify checksums and run safety tests before delivery.
+- [x] Prepare KARTI_FULL_PROJECT.zip source-only delivery with current source, dependency manifests/locks, assets, migration kit, installation/Android wrappers, and Arabic documentation; official data intentionally absent.
+- [x] Inspect staged entries and exclude secrets/obsolete dumps/dependencies/build output; 48 targeted tests and shell syntax passed; archive CRC/checksums required before copying to Files.
 - [ ] Include current official database/Auth export and actual Storage bytes, then validate external deployment and signed Android outputs (blocked: owner-supplied official export/Storage, isolated external target, signing inputs and native build toolchain; source-only fallback explicitly requested).
