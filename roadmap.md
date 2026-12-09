@@ -36,3 +36,11 @@
 - [ ] Complete account anonymization/all-session revocation and ownership transfer, test on disposable accounts only (blocked on confirmed backup, isolated accounts, successor consent and retention policy).
 - [ ] Produce signed AAB and verify real merged manifest/16 KB/device/FCM (blocked on approved signing key/certificate, JDK/SDK and Android test device).
 - [ ] Publish public pages/App Links and complete Play assets, review accounts, declarations and testing (blocked on approved production domain/certificate, isolated review accounts and owner Play access/approval).
+
+## Superadmin full-backup management
+- [x] Add a superadmin-only capability center with server-side role checks and honest native export/restore instructions.
+- [x] Add local encrypted packaging/download and integrity verification for owner-supplied export files; never label packaging as verified database recoverability.
+- [x] Test authorization policy, encryption and file verification without modifying live data (9 tests; browser crypto round trip and signed-out access verified).
+- [ ] Verify the full tab and download flow under a real superadmin session (blocked: self sign-in has no matching account; no test accounts or roles created because live-data changes are prohibited).
+- [ ] Connect native inventory, full export/restore, private remote retention, schedules and audit notifications (blocked: Lovable Cloud exposes these native controls only in its management UI, not an app API; no database writes authorized before verified backup).
+- [ ] Test isolated Auth/database/Storage recovery and enable production restore (blocked: isolated destination, verified current backup and explicit owner approval; never run on production during development).

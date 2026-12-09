@@ -57,6 +57,7 @@ import {
 
 import { RevealText } from "@/components/reveal-text";
 import { superadminBackupNetwork } from "@/lib/superadmin-backup.functions";
+import { BackupManagement } from "@/components/backup-management";
 
 export const Route = createFileRoute("/app/superadmin")({
   head: () => ({
@@ -299,12 +300,17 @@ function SuperAdminPageInner() {
       </div>
 
       <Tabs defaultValue="networks" className="mt-4" dir="rtl">
-        <TabsList dir="rtl" className="grid grid-cols-4 w-full">
+        <TabsList dir="rtl" className="grid grid-cols-5 w-full">
           <TabsTrigger value="networks">الشبكات</TabsTrigger>
           <TabsTrigger value="agents">المناديب</TabsTrigger>
           <TabsTrigger value="packages">الباقات</TabsTrigger>
           <TabsTrigger value="cards">الكروت</TabsTrigger>
+          <TabsTrigger value="backups">النسخ</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="backups" className="mt-3">
+          <BackupManagement />
+        </TabsContent>
 
         <TabsContent value="networks" className="mt-3 space-y-3">
           <div className="flex flex-wrap gap-2 items-center">
