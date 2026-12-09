@@ -1,0 +1,4 @@
+{
+  "source_project_fingerprint_sha256": "d49846057f4c70aef459d8cc78d40d36909432de52a54ef13d54ded0cf2830a8",
+  "purpose": "deny the current production project as an import or verification destination"
+}

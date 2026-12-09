@@ -44,3 +44,10 @@
 - [ ] Verify the full tab and download flow under a real superadmin session (blocked: self sign-in has no matching account; no test accounts or roles created because live-data changes are prohibited).
 - [ ] Connect native inventory, full export/restore, private remote retention, schedules and audit notifications (blocked: Lovable Cloud exposes these native controls only in its management UI, not an app API; no database writes authorized before verified backup).
 - [ ] Test isolated Auth/database/Storage recovery and enable production restore (blocked: isolated destination, verified current backup and explicit owner approval; never run on production during development).
+
+## External-backend migration package
+- [ ] Inventory application source, migrations, integrations and read-only database counts; do not modify the active connection.
+- [ ] Build guarded Windows/Linux import and verification tools, Arabic instructions, rollback and future-backup plan.
+- [ ] Stage and inspect a source-only migration ZIP with checksums and explicit missing-data status; never include secrets or obsolete data dumps.
+- [ ] Add the official current database/Auth export and separately supplied Storage files (blocked: owner must download and supply the official export and Storage files; no full dump through sandbox access).
+- [ ] Verify imports, existing-password sign-in, isolation and financial totals on a new external project (blocked: owner-approved isolated destination and supplied complete export; no import authorized yet).
