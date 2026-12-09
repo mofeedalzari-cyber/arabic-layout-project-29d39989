@@ -51,3 +51,8 @@
 - [ ] Stage and inspect a source-only migration ZIP with checksums and explicit missing-data status; never include secrets or obsolete data dumps.
 - [ ] Add the official current database/Auth export and separately supplied Storage files (blocked: owner must download and supply the official export and Storage files; no full dump through sandbox access).
 - [ ] Verify imports, existing-password sign-in, isolation and financial totals on a new external project (blocked: owner-approved isolated destination and supplied complete export; no import authorized yet).
+
+## Full-project source delivery (supersedes separate migration ZIP)
+- [ ] Deliver KARTI_FULL_PROJECT.zip containing the current source, dependencies manifests/locks, assets, migration kit, installation and Android wrappers, and Arabic documentation.
+- [ ] Inspect all staged files, exclude secrets/database dumps/dependencies/build output, verify checksums and run safety tests before delivery.
+- [ ] Include current official database/Auth export and actual Storage bytes, then validate external deployment and signed Android outputs (blocked: owner-supplied official export/Storage, isolated external target, signing inputs and native build toolchain; source-only fallback explicitly requested).
