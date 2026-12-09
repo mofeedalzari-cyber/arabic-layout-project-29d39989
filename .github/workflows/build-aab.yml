@@ -34,13 +34,16 @@ jobs:
       ANDROID_VERSION_CODE: ${{ inputs.version_code }}
       ANDROID_VERSION_NAME: ${{ inputs.version_name }}
       ANDROID_CHECK_APP_URL: 'true'
-      KARTI_KEYSTORE_PATH: ${{ runner.temp }}/karti-upload.jks
       KARTI_KEYSTORE_PASSWORD: ${{ secrets.KARTI_KEYSTORE_PASSWORD }}
       KARTI_KEY_ALIAS: ${{ secrets.KARTI_KEY_ALIAS }}
       KARTI_KEY_PASSWORD: ${{ secrets.KARTI_KEY_PASSWORD }}
       KARTI_UPLOAD_CERT_SHA256: ${{ vars.KARTI_UPLOAD_CERT_SHA256 }}
-      BUNDLETOOL_PATH: ${{ runner.temp }}/bundletool.jar
     steps:
+      - name: Set temporary release paths
+        shell: bash
+        run: |
+          printf 'KARTI_KEYSTORE_PATH=%s/karti-upload.jks\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'BUNDLETOOL_PATH=%s/bundletool.jar\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
