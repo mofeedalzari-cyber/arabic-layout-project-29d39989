@@ -34,6 +34,8 @@ import {
   ShieldCheck,
   KeyRound,
   Router,
+  DatabaseBackup,
+  RotateCcw,
 } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useRealtimeSync } from "@/hooks/use-realtime-sync";
@@ -49,12 +51,15 @@ interface NavItem {
   agentOnly?: boolean;
   superOnly?: boolean;
   hideInBottomNav?: boolean;
+  search?: { section: "backups"; backupAction: "create" | "restore" };
 }
 
 
 const NAV: NavItem[] = [
   { to: "/app", label: "الرئيسية", icon: LayoutDashboard },
   { to: "/app/superadmin", label: "إدارة التطبيق", icon: ShieldCheck, superOnly: true },
+  { to: "/app/superadmin", label: "نسخة احتياطية لكل النظام", icon: DatabaseBackup, superOnly: true, search: { section: "backups", backupAction: "create" } },
+  { to: "/app/superadmin", label: "استعادة نسخة احتياطية", icon: RotateCcw, superOnly: true, search: { section: "backups", backupAction: "restore" } },
   { to: "/app/password-resets", label: "استعادة كلمة المرور", icon: KeyRound, superOnly: true },
   { to: "/app/networks", label: "الشبكات", icon: Wifi, adminOnly: true },
   { to: "/app/mikrotiks", label: "أجهزة مايكروتك", icon: Router, adminOnly: true, hideInBottomNav: true },
@@ -109,7 +114,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setSidebarOpen(false);
     setMobileOpen(false);
-  }, [loc.pathname]);
+  }, [loc.href]);
 
   function toggleTheme() {
     const next = !dark;
@@ -132,7 +137,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <BrandHeader />
           <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
             {items.map((it) => (
-              <NavLink key={it.to} item={it} />
+              <NavLink key={`${it.to}-${it.label}`} item={it} />
             ))}
           </nav>
           <UserFooter
@@ -205,7 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <BrandHeader className="pe-16" />
                   <nav className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
                     {items.map((it) => (
-                      <NavLink key={it.to} item={it} />
+                      <NavLink key={`${it.to}-${it.label}`} item={it} />
                     ))}
                   </nav>
                   <div className="shrink-0 pb-3">
@@ -299,12 +304,16 @@ function BrandHeader({ className }: { className?: string }) {
 
 function NavLink({ item }: { item: NavItem }) {
   const loc = useLocation();
-  const active =
-    loc.pathname === item.to || (item.to !== "/app" && loc.pathname.startsWith(item.to));
+  const search = loc.search as Record<string, unknown>;
+  const matchesPath = loc.pathname === item.to || (item.to !== "/app" && loc.pathname.startsWith(item.to));
+  const active = matchesPath && (item.search
+    ? search['backupAction'] === item.search.backupAction
+    : item.to !== "/app/superadmin" || !search['backupAction']);
   const Icon = item.icon;
   return (
     <Link
       to={item.to}
+      search={item.search ?? {}}
       className={cn(
         "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all",
         active
@@ -312,8 +321,8 @@ function NavLink({ item }: { item: NavItem }) {
           : "text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/50",
       )}
     >
-      <Icon className="h-4 w-4" />
-      <span>{item.label}</span>
+      <Icon className="h-4 w-4 shrink-0" />
+      <span className="min-w-0 leading-6">{item.label}</span>
     </Link>
   );
 }
@@ -322,7 +331,7 @@ function getBottomNavItems(
   role: string | null,
   isSuperadmin?: boolean,
 ): NavItem[] {
-  const map = new Map<string, NavItem>(NAV.map((n) => [n.to, n]));
+  const map = new Map<string, NavItem>(NAV.filter((n) => !n.search).map((n) => [n.to, n]));
   if (isSuperadmin) {
     return [map.get("/app/superadmin")].filter((it): it is NavItem => !!it);
   }

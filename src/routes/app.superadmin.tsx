@@ -58,8 +58,10 @@ import {
 import { RevealText } from "@/components/reveal-text";
 import { superadminBackupNetwork } from "@/lib/superadmin-backup.functions";
 import { BackupManagement } from "@/components/backup-management";
+import { parseSuperadminSearch } from "@/lib/backup-navigation";
 
 export const Route = createFileRoute("/app/superadmin")({
+  validateSearch: parseSuperadminSearch,
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
@@ -144,6 +146,8 @@ function SuperAdminPage() {
 function SuperAdminPageInner() {
   const { profile } = useAuth();
   const qc = useQueryClient();
+  const { section, backupAction } = Route.useSearch();
+  const navigate = Route.useNavigate();
 
   const toggleNet = useMutation({
     mutationFn: async ({ id, active }: { id: string; active: boolean }) => {
@@ -244,7 +248,7 @@ function SuperAdminPageInner() {
   const [detailNetId, setDetailNetId] = useState<string | null>(null);
   const detailNet = (networks.data ?? []).find((n: any) => n.id === detailNetId) ?? null;
 
-  if (detailNetId && detailNet) {
+  if (detailNetId && detailNet && section !== "backups") {
     return (
       <NetworkDetail
         network={detailNet}
@@ -299,7 +303,7 @@ function SuperAdminPageInner() {
         <MiniStat label="قيمة المتاح" value={fmtMoney(Number(s.available_value ?? 0))} />
       </div>
 
-      <Tabs defaultValue="networks" className="mt-4" dir="rtl">
+      <Tabs value={section} onValueChange={(value) => void navigate({ search: parseSuperadminSearch({ section: value }) })} className="mt-4" dir="rtl">
         <TabsList dir="rtl" className="grid grid-cols-5 w-full">
           <TabsTrigger value="networks">الشبكات</TabsTrigger>
           <TabsTrigger value="agents">المناديب</TabsTrigger>
@@ -309,7 +313,7 @@ function SuperAdminPageInner() {
         </TabsList>
 
         <TabsContent value="backups" className="mt-3">
-          <BackupManagement />
+          <BackupManagement action={backupAction} onActionHandled={() => void navigate({ search: { section: "backups", backupAction: undefined }, replace: true })} />
         </TabsContent>
 
         <TabsContent value="networks" className="mt-3 space-y-3">

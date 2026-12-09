@@ -9,21 +9,24 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { getBackupCapabilities } from "@/lib/backup-management.functions";
 import { decryptBackupFile, encryptBackupFile, MAX_BACKUP_FILE_BYTES } from "@/lib/backup-encryption";
+import type { BackupAction } from "@/lib/backup-navigation";
+
+type BackupManagementProps = { action?: BackupAction | undefined; onActionHandled?: () => void };
 
 type FileResult = { text: string; sha256: string; packagedAt: string; size: number };
 type Activity = { time: string; action: string; success: boolean };
 const utc = (value: string) => new Date(value).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
 const sizeLabel = (size: number) => `${(size / (1024 * 1024)).toFixed(2)} MB`;
 
-export function BackupManagement() {
+export function BackupManagement({ action, onActionHandled }: BackupManagementProps) {
   const getCapabilities = useServerFn(getBackupCapabilities);
   const access = useQuery({ queryKey: ["sa-backup-capabilities"], queryFn: () => getCapabilities(), retry: false });
   if (access.isPending) return <p role="status" className="flex items-center gap-2 p-8"><Loader2 className="h-4 w-4 animate-spin" />جارٍ التحقق من صلاحية مدير التطبيق…</p>;
   if (access.isError || !access.data) return <div role="alert" className="border border-destructive/30 p-6"><p>تعذر إتاحة مركز النسخ: {access.error?.message ?? "لم يتم التحقق من الصلاحية"}</p><Button variant="outline" className="mt-3" onClick={() => void access.refetch()}>إعادة التحقق</Button></div>;
-  return <BackupWorkspace />;
+  return <BackupWorkspace action={action} onActionHandled={onActionHandled} />;
 }
 
-function BackupWorkspace() {
+function BackupWorkspace({ action, onActionHandled }: BackupManagementProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [passphrase, setPassphrase] = useState("");
@@ -129,6 +132,7 @@ function BackupWorkspace() {
     <section className="space-y-3"><h3 className="font-bold">ضوابط الاستعادة</h3><ol className="list-inside list-decimal space-y-2 text-sm leading-6 text-muted-foreground"><li>تصدير الحالة الحالية والتحقق من نسخة حديثة قابلة للاستعادة أولًا.</li><li>اختبار التصدير في مشروع منفصل، وإعادة إعداد تسجيل الدخول، والتحقق من الحسابات والأرصدة والملفات.</li><li>مراجعة المبيعات والمدفوعات بعد توقيت النسخة، والتحقق مجددًا من هوية المدير والحصول على موافقة المالك الصريحة.</li><li>الاستعادة الأصلية ترجع البيانات والبنية معًا في نفس المشروع؛ البيانات اللاحقة تضيع، وتتوقف قاعدة البيانات لبضع دقائق، وقد لا يتوافق التطبيق مع البنية المستعادة.</li></ol></section>
     <section className="space-y-3"><h3 className="font-bold">نشاط الملفات في هذه الجلسة</h3><p className="text-sm text-muted-foreground">ليس سجل تدقيق دائمًا أو سجلًا لعمليات النسخ الأصلية. حفظ سجل مركزي وإشعارات النجاح والفشل لم يُفعّلا دون اتصال مزود معتمد.</p>{activity.length ? <ul className="divide-y border">{activity.map((item, index) => <li key={`${item.time}-${index}`} className="flex flex-wrap items-center justify-between gap-2 p-3"><span className={item.success ? "text-success" : "text-destructive"}>{item.action}</span><time dir="ltr" className="text-xs text-muted-foreground">{utc(item.time)}</time></li>)}</ul> : <p className="border p-5 text-muted-foreground">لا توجد عمليات ملفات في هذه الجلسة.</p>}</section>
 
-    <Dialog open={instructions} onOpenChange={setInstructions}><DialogContent dir="rtl" className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg"><DialogHeader className="text-right"><DialogTitle>إنشاء التصدير الكامل من Lovable</DialogTitle><DialogDescription>هذه إرشادات؛ فتح هذا النافذة لا يبدأ إنشاء نسخة.</DialogDescription></DialogHeader><ol className="list-inside list-decimal space-y-3 leading-7"><li>افتح More → Database → Manage → Settings.</li><li>ضمن Export project data اضغط Export data.</li><li>في بطاقة Database اختر Export ثم Start export.</li><li>بعد اكتماله نزّل الملف من الرابط المرسل بالبريد واحفظه في مكان خاص ومشفّر.</li></ol><p className="text-sm text-muted-foreground">التصدير متاح مرة كل 24 ساعة، حتى 500 GiB، ويتطلب أن يكون المشروع قيد التشغيل. ملفات Storage تحتاج تنزيلًا منفصلًا. لا تتوفر أداة للاستيراد في هذه الصفحة؛ اختبر الاستعادة في مشروع منفصل تملكه.</p><Button variant="outline" onClick={() => setInstructions(false)}>فهمت</Button></DialogContent></Dialog>
+    <Dialog open={instructions || action === "create"} onOpenChange={(open) => { setInstructions(open); if (!open) onActionHandled?.(); }}><DialogContent dir="rtl" className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg"><DialogHeader className="text-right"><DialogTitle>إنشاء التصدير الكامل من Lovable</DialogTitle><DialogDescription>هذه إرشادات؛ فتح هذه النافذة لا يبدأ إنشاء نسخة.</DialogDescription></DialogHeader><ol className="list-inside list-decimal space-y-3 leading-7"><li>افتح More → Database → Manage → Settings.</li><li>ضمن Export project data اضغط Export data.</li><li>في بطاقة Database اختر Export ثم Start export.</li><li>بعد اكتماله نزّل الملف من الرابط المرسل بالبريد واحفظه في مكان خاص ومشفّر.</li></ol><p className="text-sm text-muted-foreground">التصدير متاح مرة كل 24 ساعة، حتى 500 GiB، ويتطلب أن يكون المشروع قيد التشغيل. ملفات Storage تحتاج تنزيلًا منفصلًا. لا تتوفر أداة للاستيراد في هذه الصفحة؛ اختبر الاستعادة في مشروع منفصل تملكه.</p><Button variant="outline" onClick={() => { setInstructions(false); onActionHandled?.(); }}>فهمت</Button></DialogContent></Dialog>
+    <Dialog open={action === "restore"} onOpenChange={(open) => { if (!open) onActionHandled?.(); }}><DialogContent dir="rtl" className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg"><DialogHeader className="text-right"><DialogTitle>استعادة نسخة احتياطية</DialogTitle><DialogDescription>الاستعادة غير مفعّلة داخل كرتي حاليًا، ولم تُنفّذ أي عملية على بياناتك.</DialogDescription></DialogHeader><p className="text-sm leading-7">تحتاج الاستعادة إلى نسخة حديثة موثقة، واختبار في بيئة معزولة، وإعادة التحقق من هوية المدير، وموافقتك الصريحة. الاستعادة الأصلية متاحة من More → Database → Manage → Backups.</p><p className="border-r-4 border-warning bg-warning/10 p-3 text-sm leading-7">الاستعادة دائمة: تُفقد البيانات التي أُضيفت بعد النسخة، وترجع بنية قاعدة البيانات معها. يجب تصدير الحالة الحالية ومراجعة العمليات المالية الجديدة أولًا.</p><Button variant="outline" onClick={() => onActionHandled?.()}>العودة إلى مركز النسخ</Button></DialogContent></Dialog>
   </div>;
 }

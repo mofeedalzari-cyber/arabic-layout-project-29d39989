@@ -29,3 +29,4 @@ mofeed
 - Remembered login data contains identifiers only and removes legacy credential objects before restoring safe values, so passwords never persist through this option.
 - Native links accept only the active HTTPS origin and supported application paths; App Links use explicitly supplied Play app-signing certificate fingerprints, never guessed upload certificates.
 - Full-backup management must gate capabilities with the authenticated superadmin role and keep native export/inventory/restore unavailable without a documented provider API; local file encryption proves byte integrity only, not database recoverability, and prevents misleading partial backups.
+- Superadmin backup shortcuts use optional validated search parameters on the existing management route, so sidebar actions reopen the correct dialog without adding destructive operations or breaking existing navigation.
