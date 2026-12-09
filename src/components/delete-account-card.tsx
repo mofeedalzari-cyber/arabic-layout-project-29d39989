@@ -22,6 +22,7 @@ export function DeleteAccountCard() {
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
+    if (busy || !password || confirm.trim() !== "حذف") return;
     setBusy(true);
     try {
       const { data, error } = await supabase.rpc("delete_my_account", { _password: password });
@@ -31,7 +32,9 @@ export function DeleteAccountCard() {
         toast.error(ERRORS[res?.error ?? ""] ?? "تعذّر حذف الحساب");
         return;
       }
-      toast.success("تم حذف حسابك");
+      setPassword("");
+      setConfirm("");
+      toast.success("تم إيقاف حسابك وإزالة الاسم والرقم من ملفك");
       await signOut();
     } catch {
       toast.error("تعذّر حذف الحساب، حاول مرة أخرى");
@@ -47,7 +50,7 @@ export function DeleteAccountCard() {
       </div>
       <p className="text-sm text-muted-foreground">
         يُوقف حسابك نهائيًا ولن تستطيع الدخول به، ويُحذف اسمك ورقمك من الحساب. تبقى المبيعات
-        والمدفوعات والسجلات المالية محفوظة لدى الشبكة كما يلزم قانونيًا.
+        والمدفوعات والسجلات المالية محفوظة لدى الشبكة لإتمام حسابات الشبكة وتسوية الحقوق.
       </p>
       {!open ? (
         <Button variant="outline" className="text-destructive" onClick={() => setOpen(true)}>
@@ -67,7 +70,7 @@ export function DeleteAccountCard() {
             <Button variant="destructive" disabled={busy || !password || confirm.trim() !== "حذف"} onClick={submit}>
               {busy ? "جارٍ الحذف..." : "حذف حسابي نهائيًا"}
             </Button>
-            <Button variant="ghost" onClick={() => setOpen(false)}>إلغاء</Button>
+            <Button variant="ghost" onClick={() => { setOpen(false); setPassword(""); setConfirm(""); }}>إلغاء</Button>
           </div>
         </div>
       )}

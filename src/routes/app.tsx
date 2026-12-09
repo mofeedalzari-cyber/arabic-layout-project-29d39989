@@ -8,6 +8,7 @@ import { useRequestNotifications } from "@/hooks/use-request-notifications";
 import { useUnreadNotificationBadge } from "@/hooks/use-unread-notification-badge";
 
 export const Route = createFileRoute("/app")({
+  head: () => ({ meta: [{ title: "مساحة العمل — كرتي" }, { name: "description", content: "مساحة عمل كرتي للشبكات والمبيعات والعملاء." }, { property: "og:title", content: "مساحة العمل — كرتي" }, { property: "og:description", content: "إدارة العمل حسب صلاحية حسابك وشبكتك." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: AppLayout,
 });
 

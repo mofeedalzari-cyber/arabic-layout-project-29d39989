@@ -62,7 +62,7 @@ export function buildFcmMessage(token: string, payload: FcmPayload, validateOnly
                 default_vibrate_timings: true,
                 default_light_settings: true,
                 notification_priority: "PRIORITY_MAX",
-                visibility: "PUBLIC",
+                visibility: "PRIVATE",
                 notification_count: badge,
               },
             }

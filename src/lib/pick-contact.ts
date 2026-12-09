@@ -1,4 +1,4 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { contactErrorMessage } from "./contact-error";
 
 export interface PickedContact {
@@ -23,34 +23,10 @@ export async function pickContact(): Promise<PickContactResult> {
   // Native Capacitor
   if (Capacitor.isNativePlatform()) {
     try {
-      if (!Capacitor.isPluginAvailable("Contacts")) {
-        return {
-          ok: false,
-          error: "unsupported",
-          message:
-            "إضافة جهات الاتصال غير مفعّلة في نسخة APK الحالية — أعد بناء التطبيق بآخر تحديث ثم ثبّته من جديد",
-        };
-      }
-
-      const mod = await import("@capacitor-community/contacts");
-      const Contacts: any = (mod as any).Contacts;
-      const perm = await Contacts.requestPermissions();
-      const granted = perm?.contacts === "granted" || perm?.contacts === true;
-      if (!granted) {
-        return {
-          ok: false,
-          error: "permission_denied",
-          message: "لم يتم منح صلاحية الوصول لجهات الاتصال",
-        };
-      }
-      const res = await Contacts.pickContact({ projection: { name: true, phones: true } });
-      const c = res?.contact;
-      if (!c) return { ok: false, error: "cancelled" };
-      const name: string =
-        c.name?.display || [c.name?.given, c.name?.family].filter(Boolean).join(" ") || "";
-      const phone: string = c.phones?.[0]?.number || "";
-      if (!name && !phone) return { ok: false, error: "cancelled" };
-      return { ok: true, contact: { name: name.trim(), phone: String(phone).trim() } };
+      const picker = registerPlugin<{ pickContact(): Promise<{ name?: string; phone?: string; cancelled?: boolean }> }>("KartiContactPicker");
+      const res = await picker.pickContact();
+      if (res.cancelled) return { ok: false, error: "cancelled" };
+      return { ok: true, contact: { name: (res.name ?? "").trim(), phone: (res.phone ?? "").trim() } };
     } catch (err: any) {
       const msg = String(err?.message ?? "");
       if (/not implemented|not available|plugin/i.test(msg)) {

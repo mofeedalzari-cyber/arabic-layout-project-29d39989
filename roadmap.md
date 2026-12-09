@@ -22,3 +22,17 @@
 - [x] Notifications, stale-token cleanup and app-admin backup via authorized database functions.
 - [ ] Confirm Cloudflare auto-deploy from GitHub main and re-test live sign-in (after the platform pushes this commit).
 - [ ] Test network-manager and app-admin sign-in with real accounts (passwords only the owner has).
+
+## Google Play release document (9 December 2026)
+- [x] Remove remembered passwords and test legacy cleanup.
+- [x] Replace Android contact permission with single-contact system picker; native device test remains blocked below.
+- [x] Harden hosted WebView and native notification links/privacy.
+- [x] Add fail-closed signed AAB builder, verification and manual release workflow.
+- [x] Review deletion and privacy honestly without changing live records.
+- [x] Audit backend access; verify public pages and preserve data (40 tests; record counts identical).
+- [x] Prepare release checklist, store text and remaining owner/device requirements.
+- [x] Add owner-initiated password verification and manual support request (user approved); no automatic transfer/deletion.
+- [ ] Fix confirmed cross-network RPC authorization and review 19 deep-scan findings (blocked on confirmed full backup and isolated test data; no live migration permitted before backup).
+- [ ] Complete account anonymization/all-session revocation and ownership transfer, test on disposable accounts only (blocked on confirmed backup, isolated accounts, successor consent and retention policy).
+- [ ] Produce signed AAB and verify real merged manifest/16 KB/device/FCM (blocked on approved signing key/certificate, JDK/SDK and Android test device).
+- [ ] Publish public pages/App Links and complete Play assets, review accounts, declarations and testing (blocked on approved production domain/certificate, isolated review accounts and owner Play access/approval).

@@ -1,154 +1,63 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
-const androidRoot = join(process.cwd(), "android");
-const manifestPath = join(androidRoot, "app", "src", "main", "AndroidManifest.xml");
-const javaRoot = join(androidRoot, "app", "src", "main", "java");
-
-function read(path) {
-  return readFileSync(path, "utf8");
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+const root = join(process.cwd(), 'android');
+if (!existsSync(root)) process.exit(0);
+const manifestPath = join(root, 'app/src/main/AndroidManifest.xml');
+let manifest = readFileSync(manifestPath, 'utf8');
+if (!/<application\b/.test(manifest) || !/<manifest\b/.test(manifest)) throw new Error('AndroidManifest.xml غير صالح');
+manifest = manifest.replace(/\s*<uses-permission\b[^>]*android:name=["']android\.permission\.(READ|WRITE)_CONTACTS["'][^>]*\/?>(?:\s*<\/uses-permission>)?/g, '');
+if (!manifest.includes('xmlns:tools=')) manifest = manifest.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ');
+manifest = manifest.replace(/<application\b/, '<uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />\n<uses-permission android:name="android.permission.WRITE_CONTACTS" tools:node="remove" />\n<application');
+writeFileSync(manifestPath, manifest);
+const gradle = readFileSync(join(root, 'app/build.gradle'), 'utf8');
+const pkg = gradle.match(/applicationId\s+["']([^"']+)["']/)?.[1];
+if (!pkg) throw new Error('لم يتم العثور على هوية التطبيق');
+const folder = join(root, 'app/src/main/java', ...pkg.split('.'));
+mkdirSync(folder, { recursive: true });
+writeFileSync(join(folder, 'KartiContactPickerPlugin.java'), `package ${pkg};
+import android.app.Activity;
+import android.content.Intent;
+import android.database.Cursor;
+import android.provider.ContactsContract;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.*;
+import com.getcapacitor.annotation.*;
+@CapacitorPlugin(name = "KartiContactPicker")
+public class KartiContactPickerPlugin extends Plugin {
+    @PluginMethod public void pickContact(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
+        try { startActivityForResult(call, intent, "selected"); }
+        catch (Exception e) { call.reject("PICKER_UNAVAILABLE"); }
+    }
+    @ActivityCallback private void selected(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            JSObject cancelled = new JSObject(); cancelled.put("cancelled", true); call.resolve(cancelled); return;
+        }
+        String[] fields = {ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER};
+        try (Cursor cursor = getContext().getContentResolver().query(data.getData(), fields, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) { call.reject("EMPTY_CONTACT"); return; }
+            JSObject selected = new JSObject(); selected.put("name", cursor.getString(0)); selected.put("phone", cursor.getString(1)); call.resolve(selected);
+        } catch (Exception e) { call.reject("CONTACT_READ_FAILED"); }
+    }
 }
-
-function write(path, content) {
-  writeFileSync(path, content, "utf8");
+`);
+function walk(path) { return existsSync(path) ? readdirSync(path, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(path, e.name)) : [join(path, e.name)]) : []; }
+const activity = walk(join(root, 'app/src/main/java')).find(p => /MainActivity\.(java|kt)$/.test(p));
+if (!activity) throw new Error('لم يتم العثور على MainActivity لتسجيل منتقي جهة الاتصال');
+let source = readFileSync(activity, 'utf8').replace(/^import getcapacitor\.community\.contacts\.ContactsPlugin;?\s*$/gm, '').replace(/\s*registerPlugin\(ContactsPlugin(?:\.class|::class\.java)\);?/g, '');
+if (!source.includes('registerPlugin(KartiContactPickerPlugin')) {
+    if (activity.endsWith('.java')) {
+        if (!source.includes('import android.os.Bundle;')) source = source.replace(/(package\s+[^;]+;)/, '$1\nimport android.os.Bundle;');
+        if (source.includes('super.onCreate(savedInstanceState);')) source = source.replace('super.onCreate(savedInstanceState);', 'registerPlugin(KartiContactPickerPlugin.class);\n        super.onCreate(savedInstanceState);');
+        else source = source.replace(/(class\s+MainActivity\s+extends\s+BridgeActivity\s*\{)/, '$1\n@Override public void onCreate(Bundle savedInstanceState) { registerPlugin(KartiContactPickerPlugin.class); super.onCreate(savedInstanceState); }');
+    } else {
+        if (!source.includes('import android.os.Bundle')) source = source.replace(/(package[^\n]+\n)/, '$1import android.os.Bundle\n');
+        if (source.includes('super.onCreate(savedInstanceState)')) source = source.replace('super.onCreate(savedInstanceState)', 'registerPlugin(KartiContactPickerPlugin::class.java)\n        super.onCreate(savedInstanceState)');
+        else source = source.replace(/(class\s+MainActivity\s*:\s*BridgeActivity\(\)\s*\{)/, '$1\noverride fun onCreate(savedInstanceState: Bundle?) { registerPlugin(KartiContactPickerPlugin::class.java); super.onCreate(savedInstanceState) }');
+    }
 }
-
-function walk(dir) {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir).flatMap((entry) => {
-    const full = join(dir, entry);
-    return statSync(full).isDirectory() ? walk(full) : [full];
-  });
-}
-
-function ensureManifestPermissions() {
-  if (!existsSync(manifestPath)) {
-    throw new Error("لم يتم العثور على AndroidManifest.xml؛ لا يمكن تجهيز صلاحيات جهات الاتصال.");
-  }
-
-  let manifest = read(manifestPath);
-  // Karti only reads one picked contact; never request write access (Play policy).
-  const stripped = manifest.replace(/[ \t]*<uses-permission\b[^>]*android:name=["']android\.permission\.WRITE_CONTACTS["'][^>]*\/?>\s*\n?/g, "");
-  if (stripped !== manifest) {
-    manifest = stripped;
-    write(manifestPath, manifest);
-    console.log("تمت إزالة صلاحية تعديل جهات الاتصال غير المستخدمة.");
-  }
-  const permissions = [
-    '<uses-permission android:name="android.permission.READ_CONTACTS" />',
-  ];
-  const missing = permissions.filter((permission) => {
-    const name = permission.match(/android:name="([^"]+)"/)?.[1];
-    return !name || !new RegExp(`<uses-permission\\b[^>]*android:name=["']${name.replaceAll(".", "\\.")}["'][^>]*/?>`).test(manifest);
-  });
-  if (missing.length === 0) {
-    console.log("أذونات جهات الاتصال موجودة مسبقاً.");
-    return;
-  }
-
-  if (!/<application\b/.test(manifest)) {
-    throw new Error("ملف AndroidManifest.xml غير صالح؛ تعذر إضافة صلاحيات جهات الاتصال.");
-  }
-  manifest = manifest.replace(/<application\b/, `${missing.join("\n    ")}\n\n    <application`);
-  write(manifestPath, manifest);
-  console.log("تمت إضافة أذونات جهات الاتصال إلى AndroidManifest.xml.");
-}
-
-function addJavaImport(source, importLine) {
-  if (source.includes(importLine)) return source;
-  const packageMatch = source.match(/^package\s+[^;]+;\s*/m);
-  if (packageMatch) {
-    const index = packageMatch.index + packageMatch[0].length;
-    return `${source.slice(0, index)}\n${importLine}\n${source.slice(index)}`;
-  }
-  return `${importLine}\n${source}`;
-}
-
-function ensureJavaMainActivity(path) {
-  let source = read(path);
-  if (source.includes("registerPlugin(ContactsPlugin.class)")) {
-    console.log("ContactsPlugin مسجل مسبقاً في MainActivity.java.");
-    return;
-  }
-
-  source = addJavaImport(source, "import android.os.Bundle;");
-  source = addJavaImport(source, "import getcapacitor.community.contacts.ContactsPlugin;");
-
-  if (/class\s+MainActivity\s+extends\s+BridgeActivity\s*\{\s*\}/s.test(source)) {
-    source = source.replace(
-      /class\s+MainActivity\s+extends\s+BridgeActivity\s*\{\s*\}/s,
-      `class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(ContactsPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n}`,
-    );
-  } else if (/super\.onCreate\(savedInstanceState\);/.test(source)) {
-    source = source.replace(/super\.onCreate\(savedInstanceState\);/, "registerPlugin(ContactsPlugin.class);\n        super.onCreate(savedInstanceState);");
-  } else {
-    source = source.replace(
-      /(class\s+MainActivity\s+extends\s+BridgeActivity\s*\{)/,
-      `$1\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(ContactsPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n`,
-    );
-  }
-
-  write(path, source);
-  console.log("تم تسجيل ContactsPlugin في MainActivity.java.");
-}
-
-function addKotlinImport(source, importLine) {
-  if (source.includes(importLine)) return source;
-  const packageMatch = source.match(/^package\s+[^\n]+\s*/m);
-  if (packageMatch) {
-    const index = packageMatch.index + packageMatch[0].length;
-    return `${source.slice(0, index)}\n${importLine}\n${source.slice(index)}`;
-  }
-  return `${importLine}\n${source}`;
-}
-
-function ensureKotlinMainActivity(path) {
-  let source = read(path);
-  if (source.includes("registerPlugin(ContactsPlugin::class.java)")) {
-    console.log("ContactsPlugin مسجل مسبقاً في MainActivity.kt.");
-    return;
-  }
-
-  source = addKotlinImport(source, "import android.os.Bundle");
-  source = addKotlinImport(source, "import getcapacitor.community.contacts.ContactsPlugin");
-
-  if (/class\s+MainActivity\s*:\s*BridgeActivity\(\)\s*\{\s*\}/s.test(source)) {
-    source = source.replace(
-      /class\s+MainActivity\s*:\s*BridgeActivity\(\)\s*\{\s*\}/s,
-      `class MainActivity : BridgeActivity() {\n    override fun onCreate(savedInstanceState: Bundle?) {\n        registerPlugin(ContactsPlugin::class.java)\n        super.onCreate(savedInstanceState)\n    }\n}`,
-    );
-  } else if (/super\.onCreate\(savedInstanceState\)/.test(source)) {
-    source = source.replace(/super\.onCreate\(savedInstanceState\)/, "registerPlugin(ContactsPlugin::class.java)\n        super.onCreate(savedInstanceState)");
-  } else {
-    source = source.replace(
-      /(class\s+MainActivity\s*:\s*BridgeActivity\(\)\s*\{)/,
-      `$1\n    override fun onCreate(savedInstanceState: Bundle?) {\n        registerPlugin(ContactsPlugin::class.java)\n        super.onCreate(savedInstanceState)\n    }\n`,
-    );
-  }
-
-  write(path, source);
-  console.log("تم تسجيل ContactsPlugin في MainActivity.kt.");
-}
-
-function ensureMainActivityRegistration() {
-  const mainActivity = walk(javaRoot).find((file) => /MainActivity\.(java|kt)$/.test(file));
-  if (!mainActivity) {
-    console.log("لم يتم العثور على MainActivity — تخطيت التسجيل اليدوي لإضافة جهات الاتصال.");
-    return;
-  }
-
-  if (mainActivity.endsWith(".java")) {
-    ensureJavaMainActivity(mainActivity);
-  } else {
-    ensureKotlinMainActivity(mainActivity);
-  }
-}
-
-if (!existsSync(androidRoot)) {
-  console.log("مجلد android غير موجود. شغّل npx cap add android أولاً.");
-  process.exit(0);
-}
-
-ensureManifestPermissions();
-ensureMainActivityRegistration();
-console.log("اكتمل تجهيز إضافة جهات الاتصال لأندرويد.");
+if (!source.includes('registerPlugin(KartiContactPickerPlugin')) throw new Error('تعذر تسجيل منتقي جهة الاتصال');
+writeFileSync(activity, source);
+console.log('تم تجهيز منتقي جهة واحدة دون صلاحية دفتر جهات الاتصال.');

@@ -5,12 +5,15 @@ import { spawnSync } from "node:child_process";
 import { config as loadEnv } from "dotenv";
 import { provisionFirebaseConfig, resolveAndroidAppUrl, updateAndroidVersion, validateAndroidToolchain } from "./android-build-config.mjs";
 
+import { validateReleaseInputs, verifyKeystore, verifyAab } from "./android-release.mjs";
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(root);
 loadEnv({ path: join(root, ".env"), quiet: true });
 const args = new Set(process.argv.slice(2));
 const prepareOnly = args.has("--prepare-only");
 const release = args.has("--release");
+const bundle = args.has("--bundle");
 
 function run(command, commandArgs, cwd = root) {
   const result = spawnSync(command, commandArgs, { cwd, stdio: "inherit", shell: process.platform === "win32" && /\.(bat|cmd)$/.test(command) });
@@ -34,6 +37,8 @@ function checkToolchain() {
 }
 
 async function main() {
+  if (bundle && !release) throw new Error("AAB يتطلب إصدار Release");
+  if (release) { validateReleaseInputs(process.env, existsSync, bundle); verifyKeystore(process.env, bundle); }
   checkToolchain();
   const configSource = readFileSync(join(root, "capacitor.config.ts"), "utf8");
   const appId = configSource.match(/appId:\s*["']([^"']+)["']/)?.[1];
@@ -62,10 +67,13 @@ async function main() {
   // TanStack serves HTML on the server. Capacitor still needs a bundled index
   // even when server.url loads the actual application from its public host.
   mkdirSync(webDir, { recursive: true });
+  const offlineHtml = readFileSync(join(root, "resources/android-offline.html"), "utf8").replace("__KARTI_APP_URL_JSON__", JSON.stringify(appUrl));
   const index = join(webDir, "index.html");
   if (!existsSync(index)) {
-    writeFileSync(index, '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كرتي</title></head><body></body></html>');
+    writeFileSync(index, offlineHtml);
   }
+
+  writeFileSync(join(webDir, "offline.html"), offlineHtml);
 
   const android = join(root, "android");
   const freshProject = !existsSync(android);
@@ -85,20 +93,31 @@ async function main() {
   const source = readFileSync(appGradle, "utf8");
   const updated = updateAndroidVersion(source, process.env['ANDROID_VERSION_CODE'], process.env['ANDROID_VERSION_NAME']);
   if (updated !== source) writeFileSync(appGradle, updated);
+  const variables = join(android, "variables.gradle");
+  const sdkConfig = readFileSync(variables, "utf8");
+  writeFileSync(variables, sdkConfig.replace(/(compileSdkVersion|targetSdkVersion)\s*=\s*(\d+)/g, (_match, name, current) => `${name} = ${Math.max(36, Number(current))}`));
   if (prepareOnly) {
     console.log("اكتمل تجهيز Android دون تجميع APK.");
     return;
   }
   const wrapper = join(android, process.platform === "win32" ? "gradlew.bat" : "gradlew");
   if (process.platform !== "win32") chmodSync(wrapper, 0o755);
-  run(wrapper, [release ? "assembleRelease" : "assembleDebug", "--no-daemon", "--max-workers=2"], android);
+  run(wrapper, [bundle ? "bundleRelease" : release ? "assembleRelease" : "assembleDebug", "--no-daemon", "--max-workers=2"], android);
   const variant = release ? "release" : "debug";
-  const apk = join(android, `app/build/outputs/apk/${variant}/app-${variant}.apk`);
-  if (!existsSync(apk)) throw new Error("لم يُنتج APK موقّعًا؛ اضبط توقيع الإصدار في Android Studio باستخدام مفتاح التطبيق السابق.");
+  const artifact = join(android, bundle ? "app/build/outputs/bundle/release/app-release.aab" : `app/build/outputs/apk/${variant}/app-${variant}.apk`);
+  if (!existsSync(artifact)) throw new Error("لم ينتج ملف إصدار موقّع؛ لم يتم تسليم أي ملف");
+  if (bundle) verifyAab(artifact, process.env);
+  else if (release) {
+    const sdk = process.env['ANDROID_HOME'] || process.env['ANDROID_SDK_ROOT'];
+    if (!sdk) throw new Error("Android SDK غير متاح للتحقق من التوقيع");
+    run(join(sdk, "build-tools/36.0.0", process.platform === "win32" ? "apksigner.bat" : "apksigner"), ["verify", artifact]);
+  }
   const output = join(root, "release-output");
   mkdirSync(output, { recursive: true });
-  copyFileSync(apk, join(output, `Karti-${variant}.apk`));
-  console.log(`اكتمل البناء: release-output/Karti-${variant}.apk`);
+  const destination = join(output, `Karti-${variant}.${bundle ? "aab" : "apk"}`);
+  copyFileSync(artifact, destination);
+  if (bundle) copyFileSync(artifact.replace(/\.aab$/, ".verification.json"), destination.replace(/\.aab$/, ".verification.json"));
+  console.log(`اكتمل الإصدار المتحقق منه: ${destination}`);
 }
 
 main().catch((error) => {

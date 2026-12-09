@@ -85,7 +85,7 @@ describe("Android build configuration", () => {
       cpSync(join(root, "scripts"), join(dir, "scripts"), { recursive: true });
       for (const file of ["package.json", "capacitor.config.ts"]) cpSync(join(root, file), join(dir, file));
       mkdirSync(join(dir, "resources"));
-      for (const file of ["icon.png", "splash.png"]) cpSync(join(root, "resources", file), join(dir, "resources", file));
+      for (const file of ["icon.png", "splash.png", "android-offline.html"]) cpSync(join(root, "resources", file), join(dir, "resources", file));
       // Use a symlink rather than copying/installing dependencies in the fixture.
       const { symlinkSync } = require("node:fs");
       symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "junction");

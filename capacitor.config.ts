@@ -12,7 +12,7 @@ function getAppUrl(): string {
 
   try {
     const parsed = new URL(configuredUrl);
-    const isLocalhost = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+    const isLocalhost = parsed.protocol !== "https:" || !!parsed.username || !!parsed.password || ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
     const isOfflinePage = parsed.pathname.toLowerCase().includes("offline.html");
     return isLocalhost || isOfflinePage ? PRODUCTION_APP_URL : parsed.origin;
   } catch {
@@ -30,20 +30,12 @@ const config: CapacitorConfig = {
   server: {
     url: appUrl,
     androidScheme: "https",
-    // السماح بالاتصال المحلي غير المشفّر بأجهزة الميكروتك داخل الشبكة (http://192.168.x.x)
-    cleartext: true,
-    allowNavigation: [
-      appHostname,
-      "zarymofeed.workers.dev",
-      "*.workers.dev",
-      "*.onrender.com",
-      "*.supabase.co",
-      "*.lovable.app",
-    ],
+    cleartext: false,
+    allowNavigation: [appHostname],
+    errorPath: "offline.html",
   },
   android: {
-    // مطلوب للاتصال المحلي المباشر بالميكروتك (HTTP داخل LAN) من WebView
-    allowMixedContent: true,
+    allowMixedContent: false,
     backgroundColor: "#009688",
     webContentsDebuggingEnabled: false,
   },

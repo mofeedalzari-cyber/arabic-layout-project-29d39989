@@ -2,6 +2,7 @@
 // Safe no-op in web browsers.
 
 import type { Router } from "@tanstack/react-router";
+import { trustedNativePath } from "./native-link";
 import { addBreadcrumb } from "./sentry";
 
 let initialized = false;
@@ -10,21 +11,6 @@ function isNative(): boolean {
   if (typeof window === "undefined") return false;
   // @ts-ignore
   return !!(window as any).Capacitor?.isNativePlatform?.();
-}
-
-/**
- * Convert an incoming URL from a Deep Link to an in-app path.
- * Supports any configured production domain (set via VITE_APP_URL)
- * and custom schemes such as wificards://app/cabin.
- */
-function urlToPath(rawUrl: string): string | null {
-  try {
-    const u = new URL(rawUrl);
-    const path = (u.pathname || "/") + (u.search || "") + (u.hash || "");
-    return path || "/";
-  } catch {
-    return null;
-  }
 }
 
 export async function initCapacitorNative(router: Router<any, any>) {
@@ -72,8 +58,8 @@ export async function initCapacitorNative(router: Router<any, any>) {
 
     // Deep links (App Links / custom scheme)
     App.addListener("appUrlOpen", (event) => {
-      const path = urlToPath(event.url);
-      addBreadcrumb("deep-link: appUrlOpen", { url: event.url, path });
+      const path = trustedNativePath(event.url, window.location.origin);
+      addBreadcrumb("deep-link: appUrlOpen", { accepted: Boolean(path) });
       if (path) {
         try {
           router.navigate({ to: path as any });

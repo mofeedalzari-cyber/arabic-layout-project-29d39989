@@ -207,6 +207,7 @@ function ensureManifest(config, appUrl) {
 
   let manifest = read(manifestPath);
   const before = manifest;
+  manifest = manifest.replace(/android:usesCleartextTraffic=["'][^"']+["']/g, 'android:usesCleartextTraffic="false"');
 
   if (!manifest.includes('xmlns:tools=')) {
     manifest = manifest.replace(
@@ -295,7 +296,7 @@ function ensureManifest(config, appUrl) {
   if (manifest !== before) write(manifestPath, manifest);
 }
 
-function ensureBadgeSyncService(packageName) {
+function ensureBadgeSyncService(packageName, appUrl) {
   const packageDir = join(appDir, "src", "main", "java", ...packageName.split("."));
   mkdirSync(packageDir, { recursive: true });
 
@@ -358,10 +359,10 @@ public class KartiMessagingService extends MessagingService {
     private void showNotificationWhenBackgrounded(java.util.Map<String, String> data, int count) {
         if (!"true".equals(data.get("display_notification")) || isAppInForeground()) return;
         String path = data.get("path");
-        if (path == null || !path.startsWith("/")) path = "/app";
+        if (path == null || !path.matches("^/app(?:[/?#].*)?$")) path = "/app";
         Intent openIntent = new Intent(this, MainActivity.class)
             .setAction(Intent.ACTION_VIEW)
-            .setData(Uri.parse("https://tanstack-start-ts.zarymofeed.workers.dev" + path))
+            .setData(Uri.parse("${appUrl}" + path))
             .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(
             this,
@@ -377,7 +378,7 @@ public class KartiMessagingService extends MessagingService {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setNumber(count)
             .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL);
@@ -486,7 +487,7 @@ function ensureMainActivityChannel(packageName) {
             channel.enableVibration(true);
             channel.enableLights(true);
             channel.setShowBadge(true);
-            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) {
                 manager.createNotificationChannel(channel);
@@ -499,7 +500,7 @@ function ensureMainActivityChannel(packageName) {
       /super\.onCreate\(savedInstanceState\);/,
       "super.onCreate(savedInstanceState);\n        createKartiNotificationChannel();",
     );
-    src = src.replace(/\}\s*$/, `\n    private void createKartiNotificationChannel() {\n        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {\n            NotificationChannel channel = new NotificationChannel("${NOTIFICATION_CHANNEL}", "طلبات وإشعارات كرتي", NotificationManager.IMPORTANCE_HIGH);\n            channel.setDescription("إشعارات طلبات سحب الكروت والمبيعات والموافقات");\n            channel.enableVibration(true);\n            channel.enableLights(true);\n            channel.setShowBadge(true);\n            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);\n            NotificationManager manager = getSystemService(NotificationManager.class);\n            if (manager != null) manager.createNotificationChannel(channel);\n        }\n    }\n}\n`);
+    src = src.replace(/\}\s*$/, `\n    private void createKartiNotificationChannel() {\n        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {\n            NotificationChannel channel = new NotificationChannel("${NOTIFICATION_CHANNEL}", "طلبات وإشعارات كرتي", NotificationManager.IMPORTANCE_HIGH);\n            channel.setDescription("إشعارات طلبات سحب الكروت والمبيعات والموافقات");\n            channel.enableVibration(true);\n            channel.enableLights(true);\n            channel.setShowBadge(true);\n            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);\n            NotificationManager manager = getSystemService(NotificationManager.class);\n            if (manager != null) manager.createNotificationChannel(channel);\n        }\n    }\n}\n`);
   } else {
     src = src.replace(/\}\s*$/, `${methodCode}\n}\n`);
   }
@@ -522,7 +523,7 @@ function main() {
   ensureRootGradle();
   ensureAppGradle();
   ensureManifest(config, appUrl);
-  ensureBadgeSyncService(config.packageName);
+  ensureBadgeSyncService(config.packageName, appUrl);
   ensureMainActivityChannel(config.packageName);
 
   console.log("اكتمل تجهيز Firebase لإشعارات Android.");

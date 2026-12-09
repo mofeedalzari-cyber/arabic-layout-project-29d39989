@@ -25,6 +25,7 @@ import {
 import { getWaApp, setWaApp, WA_APP_LABELS, type WaApp } from "@/lib/wa-open";
 import { useEffect, useRef, useState } from "react";
 import { displayPhone } from "@/lib/format";
+import { OwnerDeletionRequest } from "@/components/owner-deletion-request";
 import { DeleteAccountCard } from "@/components/delete-account-card";
 import {
   AlertDialog,
@@ -129,6 +130,7 @@ function SettingsPage() {
       {role === "admin" && <BackupCard />}
       {role === "agent" && <AgentBackupCard />}
       {role === "admin" && <DangerZone adminId={profile?.id} />}
+      {(role === "admin" || role === "superadmin") && <div className="max-w-md mt-6"><OwnerDeletionRequest /></div>}
       {role !== "admin" && role !== "superadmin" && <DeleteAccountCard />}
       <p className="max-w-md mt-6 text-xs text-muted-foreground">
         <a href="/privacy" className="underline">سياسة الخصوصية</a>

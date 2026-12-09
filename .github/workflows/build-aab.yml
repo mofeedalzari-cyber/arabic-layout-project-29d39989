@@ -1,0 +1,87 @@
+name: Build Karti AAB
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'رابط HTTPS المنشور'
+        required: true
+        type: string
+      version_code:
+        description: 'رقم أعلى من جميع إصدارات Play والنسخة المثبتة'
+        required: true
+        type: string
+      version_name:
+        description: 'اسم الإصدار المعتمد'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: karti-play-release
+  cancel-in-progress: false
+jobs:
+  release:
+    environment: play-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VITE_APP_URL: ${{ inputs.app_url }}
+      VITE_SITE_URL: ${{ inputs.app_url }}
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      ANDROID_VERSION_CODE: ${{ inputs.version_code }}
+      ANDROID_VERSION_NAME: ${{ inputs.version_name }}
+      ANDROID_CHECK_APP_URL: 'true'
+      KARTI_KEYSTORE_PATH: ${{ runner.temp }}/karti-upload.jks
+      KARTI_KEYSTORE_PASSWORD: ${{ secrets.KARTI_KEYSTORE_PASSWORD }}
+      KARTI_KEY_ALIAS: ${{ secrets.KARTI_KEY_ALIAS }}
+      KARTI_KEY_PASSWORD: ${{ secrets.KARTI_KEY_PASSWORD }}
+      KARTI_UPLOAD_CERT_SHA256: ${{ vars.KARTI_UPLOAD_CERT_SHA256 }}
+      BUNDLETOOL_PATH: ${{ runner.temp }}/bundletool.jar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Android SDK 36
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+      - name: Restore approved upload key
+        env:
+          KARTI_KEYSTORE_BASE64: ${{ secrets.KARTI_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          for name in KARTI_KEYSTORE_BASE64 KARTI_KEYSTORE_PASSWORD KARTI_KEY_ALIAS KARTI_KEY_PASSWORD KARTI_UPLOAD_CERT_SHA256 GOOGLE_SERVICES_JSON VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY; do
+            test -n "${!name}" || { echo "::error::Missing release input: $name"; exit 1; }
+          done
+          printf '%s' "$KARTI_KEYSTORE_BASE64" | base64 --decode > "$KARTI_KEYSTORE_PATH"
+      - name: Download pinned bundletool
+        env:
+          BUNDLETOOL_SHA256: ${{ vars.BUNDLETOOL_SHA256 }}
+        run: |
+          test -n "$BUNDLETOOL_SHA256" || { echo '::error::Set the verified bundletool 1.18.3 SHA-256'; exit 1; }
+          curl --fail --location --proto '=https' --tlsv1.2 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$BUNDLETOOL_PATH"
+          printf '%s  %s\n' "$BUNDLETOOL_SHA256" "$BUNDLETOOL_PATH" | sha256sum --check --status
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build and verify signed AAB
+        run: npm run build:aab
+      - name: Release artifact only
+        uses: actions/upload-artifact@v4
+        with:
+          name: Karti-Play-Release
+          path: |
+            release-output/Karti-release.aab
+            release-output/Karti-release.verification.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove secret build inputs
+        if: always()
+        run: rm -f "$KARTI_KEYSTORE_PATH" resources/firebase/google-services.json android/app/google-services.json

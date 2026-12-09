@@ -13,7 +13,8 @@ export function initSentry() {
     dsn,
     tracesSampleRate: 0.1,
     replaysSessionSampleRate: 0,
-    replaysOnErrorSampleRate: 0.1,
+    replaysOnErrorSampleRate: 0,
+    sendDefaultPii: false,
     environment: import.meta.env.MODE,
     // Helpful tag to filter Android WebView (Capacitor) issues quickly.
     initialScope: {

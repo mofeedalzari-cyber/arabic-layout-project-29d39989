@@ -22,5 +22,9 @@
 - New Edge Functions are not created on this stack; the karti-login Edge Function from PR #2 was superseded by login_attempt.
 mofeed
 - App commissions were removed at the owner's request (UI and sales triggers dropped in 0016); old commission tables are kept read-only as history.
-- Self account deletion goes through the delete_my_account RPC (password check, deactivate + ban, keep financial rows) so no service-role key or row deletion is needed.
-- Android requests READ_CONTACTS only; ensure-capacitor-contacts strips WRITE_CONTACTS because the app only reads one picked contact (Play policy).
+- Agent deletion uses delete_my_account; owner deletion uses authenticated password verification and explicit manual support review before ownership transfer, so no unattended destructive operation runs.
+- Android contacts use a registered native ACTION_PICK plugin and remove both contact permissions from merged manifests; this limits access to the selected phone row.
+
+- Release bundles use the shared Android builder with fail-closed certificate, manifest and ELF checks; manual CI requires a protected release environment and approved signing inputs.
+- Remembered login data contains identifiers only and removes legacy credential objects before restoring safe values, so passwords never persist through this option.
+- Native links accept only the active HTTPS origin and supported application paths; App Links use explicitly supplied Play app-signing certificate fingerprints, never guessed upload certificates.

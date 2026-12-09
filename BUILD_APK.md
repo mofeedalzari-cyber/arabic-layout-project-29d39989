@@ -349,3 +349,24 @@ React Query Persist يحفظ نتائج queries أساسية (`packages`, `cards
 3. انسخ الـ DSN وضعه في متغيرات Render.
 4. أعد نشر الموقع → أي خطأ سيظهر في Sentry Dashboard مع stack trace كامل.
 
+
+## إصدار Google Play (AAB) — المسار المعتمد الجديد
+
+استخدم `npm run build:aab` أو **Actions → Build Karti AAB**، وليس APK التجريبي. يتوقف الإصدار عند نقص متطلبات التوقيع أو عدم مطابقة الشهادة.
+
+يلزم Node 22+ وJDK 21 وSDK/Build Tools 36 وPython 3 وملف Firebase الحالي. وفّر في بيئة البناء الآمنة:
+
+- `ANDROID_VERSION_CODE` أعلى من جميع نسخ Play والمثبتة، و`ANDROID_VERSION_NAME`.
+- `KARTI_KEYSTORE_PATH` مسار مطلق لمفتاح الرفع المعتمد السابق، و`KARTI_KEYSTORE_PASSWORD` و`KARTI_KEY_ALIAS` و`KARTI_KEY_PASSWORD`.
+- `KARTI_UPLOAD_CERT_SHA256` بصمة شهادة الرفع المعتمدة، و`BUNDLETOOL_PATH` لمسار bundletool موثوق.
+- لا تُنشئ مفتاحًا جديدًا لتحديث التطبيق ولا تشارك ملف المفتاح أو كلمات المرور في المحادثة أو Git.
+
+في GitHub اضبط environment باسم `play-release` مع حماية ومراجعين معتمدين. أضف سر `KARTI_KEYSTORE_BASE64` من المفتاح الحالي (Base64 ليس تشفيرًا)، وأسرار كلمات المرور وFirebase وإعدادات الواجهة، ومتغيري `KARTI_UPLOAD_CERT_SHA256` و`BUNDLETOOL_SHA256` لبصمة ملف bundletool 1.18.3 الذي ينزله السير من المصدر الرسمي. لا تُتاح هذه الأسرار لطلبات PR.
+
+الناتج بعد نجاح جميع الفحوص: `release-output/Karti-release.aab` و`Karti-release.verification.json`، أو artifact باسم `Karti-Play-Release`. التقرير يتضمن الحجم وSHA-256 ورقم commit، ولا يتضمن الأسرار. يتم فحص JAR signature بواسطة jarsigner وkeytool، وليس apksigner الذي يختص بـAPK.
+
+يُحافظ على مجلد Android الموجود والأيقونة والتخصيصات؛ يُرفع targetSdk إلى 36 إن كان أقل دون تخفيض نسخة أحدث. يُستخدم منتقي جهة واحدة بلا أذونات دفتر الهاتف. يتأكد فحص الحزمة النهائي من إزالة أذونات المكتبات المدمجة. لا تخطَّ أخطاء التحقق.
+
+لـApp Links، مرّر بصمة شهادة **Play App signing** في `KARTI_APP_SIGNING_CERT_SHA256` ثم شغّل `node scripts/generate-android-app-links.mjs`، وانشر الموقع والتحقق من `/.well-known/assetlinks.json` على نطاق الإنتاج. لا تستبدلها ببصمة Upload بلا تحقق. تغير الملف الناتج يحتاج حفظه ونشره مع الموقع. إعداد الروابط في Android وحده لا يثبت ملكية النطاق.
+
+يلزم بعد البناء اختبار هاتف حقيقي ونسخة Play، FCM والعداد وتحديث النسخة السابقة دون حذفها، و64-bit و16 KB (ELF ثم APK ZIP alignment والتشغيل). لا تعتبر نجاح سكربت البناء موافقة Google. الحالة الحالية والخطوات الباقية: `docs/GOOGLE_PLAY_RELEASE_STATUS.md`، ومسودة بيانات المتجر: `docs/GOOGLE_PLAY_STORE_DRAFT.md`.

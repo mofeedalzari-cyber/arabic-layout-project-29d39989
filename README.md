@@ -114,3 +114,6 @@ npm run build:apk
 الناتج: `release-output/Karti-debug.apk`. يبقى مجلد Android الموجود وإعدادات التوقيع والإصدار دون حذف؛ هذه نسخة تجريبية وليست ضمانًا للتحديث فوق النسخة المنشورة.
 
 للبناء في GitHub: **Actions → Build Karti APK → Run workflow**، وأدخل رابط الموقع المنشور ورقم إصدار أعلى من النسخة المثبتة. يستخدم المسار أسرار `VITE_SUPABASE_URL` و`VITE_SUPABASE_PUBLISHABLE_KEY` و`GOOGLE_SERVICES_JSON` الموجودة في المستودع، ويكتب ملف Firebase وقت البناء دون عرضه.
+## Google Play release
+
+Use `npm run build:aab` for a fail-closed signed Release bundle. The manual **Build Karti AAB** workflow requires the existing approved upload key, certificate fingerprint, explicit version, Firebase inputs and a protected `play-release` environment. It never publishes to Play automatically. See `BUILD_APK.md`, `docs/GOOGLE_PLAY_RELEASE_STATUS.md` and `docs/GOOGLE_PLAY_STORE_DRAFT.md` for verification, data-preservation evidence and remaining owner/device steps. Debug APKs are not Play releases.

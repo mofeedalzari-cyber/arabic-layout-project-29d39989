@@ -47,3 +47,8 @@ www/
 *.keystore
 release-output/
 backups/
+
+# Firebase build inputs (never service-account data in app source)
+resources/firebase/google-services.json
+*.p12
+*.pem

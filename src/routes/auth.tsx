@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { REMEMBER_KEY, readRememberedLogin, saveRememberedLogin } from "@/lib/remember-login";
 import { sanitizeText } from "@/lib/sanitize";
 import { useAuth } from "@/lib/auth-context";
 import { signInWithPhoneOrUsername } from "@/lib/auth.functions";
@@ -62,7 +63,7 @@ export const Route = createFileRoute("/auth")({
 
 type AccountType = "agent" | "network";
 
-const REMEMBER_KEY = "kary.login.remember";
+
 
 function AuthPage() {
   const navigate = useNavigate();
@@ -85,38 +86,13 @@ function AuthPage() {
     if (!loading && user) navigate({ to: "/app" });
   }, [loading, user, navigate]);
 
-  // تذكر بيانات الدخول على نفس الجهاز
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(REMEMBER_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as {
-        phone?: string;
-        password?: string;
-        accountType?: AccountType;
-      };
-      if (saved.phone) setLoginPhone(saved.phone);
-      if (saved.password) setLoginP(saved.password);
-      if (saved.accountType === "agent" || saved.accountType === "network")
-        setAccountType(saved.accountType);
-    } catch {
-      /* ignore */
-    }
+    const saved = readRememberedLogin(localStorage);
+    if (saved) { setLoginPhone(saved.phone); setAccountType(saved.accountType); }
   }, []);
 
   function persistCredentials() {
-    try {
-      if (remember) {
-        localStorage.setItem(
-          REMEMBER_KEY,
-          JSON.stringify({ phone: loginPhone, password: loginP, accountType }),
-        );
-      } else {
-        localStorage.removeItem(REMEMBER_KEY);
-      }
-    } catch {
-      /* ignore */
-    }
+    try { saveRememberedLogin(localStorage, remember, loginPhone, accountType); } catch { /* Storage may be unavailable. */ }
   }
 
   async function handleLogin(e: React.FormEvent) {
@@ -254,7 +230,7 @@ function AuthPage() {
                   }}
                   className="h-4 w-4 accent-[#12a05f]"
                 />
-                تذكر بياناتي
+                تذكر رقم هاتفي
               </label>
               <button
                 type="button"
